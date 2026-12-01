@@ -591,6 +591,39 @@ class RedemptionCodeUseModel(Base):
     new_plan: Mapped[str] = mapped_column(String, nullable=False)
 
 
+class TunnelSessionRecord(Base):
+    __tablename__ = "tunnel_sessions"
+
+    tunnel_id: Mapped[str] = mapped_column(String, primary_key=True)
+    secret_hash: Mapped[str] = mapped_column(String, nullable=False)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[Optional[str]] = mapped_column(String, nullable=True, index=True)
+    share_link_id: Mapped[Optional[str]] = mapped_column(String, nullable=True, index=True)
+    github_repo: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    github_workflow_run_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    cloud_mode: Mapped[str] = mapped_column(String, default="snapshot", nullable=False)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_revoked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    request_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_connected_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class GitHubIntegration(Base):
+    __tablename__ = "github_integrations"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=gen_uuid)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[Optional[str]] = mapped_column(String, nullable=True, index=True)
+    github_username: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    github_repo: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    encrypted_token: Mapped[str] = mapped_column(Text, nullable=False)
+    auto_create_issues: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), onupdate=func.now(), nullable=True)
+
+
 try:
     from models.webhooks import WebhookEndpoint
 except ImportError:

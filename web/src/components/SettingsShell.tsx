@@ -3,7 +3,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { User, Cpu, Key, Bell, ArrowLeft } from 'lucide-react'
+import { User, Cpu, Key, Bell, ArrowLeft, GitBranch } from 'lucide-react'
 
 interface SettingsShellProps {
   children: React.ReactNode
@@ -36,6 +36,12 @@ export default function SettingsShell({
       href: '/settings/ai',
       icon: Cpu,
       desc: 'Configure custom LLM models'
+    },
+    {
+      name: 'GitHub Issues',
+      href: '/settings/integrations',
+      icon: GitBranch,
+      desc: 'Raise GitHub issues from client pins'
     },
     {
       name: 'Developer API Keys',

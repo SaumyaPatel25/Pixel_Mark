@@ -464,6 +464,14 @@ async def confirm_copilot_pin_endpoint(
         "status": "created",
         "metadata": metadata
     })
+    try:
+        import asyncio
+        from routes.github_integration import dispatch_github_issue_for_marker
+        if marker_dict and marker_dict.get("id"):
+            asyncio.create_task(dispatch_github_issue_for_marker(str(marker_dict["id"])))
+    except Exception:
+        pass
+
     return marker_dict
 
 

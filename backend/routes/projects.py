@@ -16,7 +16,7 @@ async def create_project(data: ProjectCreate, current_user: User = Depends(get_c
         raise HTTPException(status_code=422, detail="Project name cannot be empty")
     if len(data.name) > 255:
         raise HTTPException(status_code=422, detail="Project name is too long")
-    if data.url and not (data.url.startswith("http://") or data.url.startswith("https://")):
+    if data.url and not (data.url.startswith("http://") or data.url.startswith("https://") or data.url.startswith("tunnel://")):
         raise HTTPException(status_code=422, detail="Invalid target URL scheme")
 
     # Get user's org

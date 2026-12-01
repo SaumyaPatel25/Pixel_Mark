@@ -15,6 +15,7 @@ import { useOnboardingStore } from '@/store/onboardingStore'
 import { useBillingStore } from '@/store/useBillingStore'
 import { useUIStore } from '@/store/uiStore'
 import { CrownDoodle } from '@/components/ui/CrownDoodle'
+import { GitHubReminderBanner } from '@/components/integrations/GitHubReminderBanner'
 import { cn } from '@/lib/utils'
 import { 
   Plus, 
@@ -494,6 +495,9 @@ export default function DashboardPage() {
             </button>
           </div>
         </div>
+
+        {/* Optional GitHub Integration Reminder */}
+        <GitHubReminderBanner />
 
         {/* ================= KPI CARDS ROWS ================= */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

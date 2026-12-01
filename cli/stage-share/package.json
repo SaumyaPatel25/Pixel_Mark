@@ -1,0 +1,12 @@
+{
+  "name": "stage-share",
+  "version": "1.0.0",
+  "description": "Zero-cost, port-pinned ephemeral local site reverse tunnel for STAGE",
+  "type": "module",
+  "bin": {
+    "stage-share": "./index.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

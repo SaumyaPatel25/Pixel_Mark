@@ -10,6 +10,7 @@ from database import engine, Base
 import asyncio
 import logging
 from routes import auth, projects, sessions, proxy, export, websocket, canvas, shares, flags, screenshot, blueprint_ws, notifications, billing, invites, admin, redemption, webhooks, notification_preferences, admin_notifications, marketing
+from routes import tunnel, github_integration
 from routers.share_links import router as share_links_router
 from routers.review import router as review_router
 from routers.ai import router as ai_router
@@ -204,7 +205,21 @@ async def proxy_fallback_middleware(request: Request, call_next):
                 target_url = urllib.parse.urljoin(base_url, path)
                 if request.url.query:
                     target_url = f"{target_url}?{request.url.query}"
-                    
+
+                # Handle tunnel:// ephemeral local-site requests without SSRF bypass
+                from proxy.tunnel_registry import is_tunnel_url
+                if is_tunnel_url(target_url):
+                    from routes.proxy import dispatch_tunnel_http
+                    async with AsyncSessionLocal() as db:
+                        return await dispatch_tunnel_http(
+                            target_url=target_url,
+                            base_url=base_url,
+                            session_id=session_id,
+                            request=request,
+                            db=db,
+                            record_visit=path.endswith((".html", "/")),
+                        )
+
                 # Enforce SSRF safety
                 if not is_ssrf_safe(target_url):
                     logger.warning(f"[SSRF BLOCKED] Fallback block on: {target_url}")
@@ -418,6 +433,8 @@ app.include_router(ai_router)
 app.include_router(ai_provider_configs_router)
 app.include_router(copilot_router)
 app.include_router(proxy.router)
+app.include_router(tunnel.router)
+app.include_router(github_integration.router)
 app.include_router(export.router)
 app.include_router(websocket.router)
 app.include_router(flags.router)

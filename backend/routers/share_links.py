@@ -53,6 +53,21 @@ async def create_share_link(
     db.add(link)
     await db.commit()
     await db.refresh(link)
+
+    # Automatically sync tunnel expiration with ShareLink expiration if project uses tunnel://
+    try:
+        from proxy.tunnel_registry import tunnel_registry
+        proj_res = await db.execute(select(Project.url).where(Project.id == session.project_id))
+        proj_url = proj_res.scalar_one_or_none()
+        await tunnel_registry.sync_expiration_for_project_or_link(
+            db=db,
+            project_url=proj_url,
+            share_link_id=link.id,
+            expires_at=link.expires_at,
+        )
+    except Exception:
+        pass
+
     return link
 
 @router.get("/session/{session_id}", response_model=list[ShareLinkRead])
@@ -83,6 +98,18 @@ async def delete_share_link(
     
     link.is_active = False
     await db.commit()
+
+    # Revoke any linked local tunnel when its ShareLink is deactivated
+    try:
+        from proxy.tunnel_registry import tunnel_registry
+        await tunnel_registry.sync_expiration_for_project_or_link(
+            db=db,
+            share_link_id=link.id,
+            revoke=True,
+        )
+    except Exception:
+        pass
+
     return {"message": "Share link deactivated successfully"}
 
 @router.post("/resolve", response_model=ShareLinkPublicRead, dependencies=[Depends(rate_limit(30, 60))])
