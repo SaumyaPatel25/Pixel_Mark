@@ -342,6 +342,14 @@ async def github_callback(
 ):
     try:
         oauth_origin = request.cookies.get("oauth_origin") or settings.frontend_url
+
+        if state and state.startswith("gh_int:"):
+            if error:
+                return RedirectResponse(url=f"{oauth_origin.rstrip('/')}/settings/integrations?github_error={error}")
+            if not code:
+                return RedirectResponse(url=f"{oauth_origin.rstrip('/')}/settings/integrations?github_error=missing_code")
+            from routes.github_integration import complete_github_integration_oauth
+            return await complete_github_integration_oauth(code=code, state=state, db=db)
         
         if error:
             logger.warning(f"[GITHUB_OAUTH] GitHub returned error: {error} - {error_description}")

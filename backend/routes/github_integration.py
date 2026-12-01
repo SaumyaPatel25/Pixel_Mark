@@ -110,6 +110,18 @@ async def get_github_status(
     }
 
 
+def _resolve_oauth_redirect_uri(request: Request) -> str:
+    if settings.github_redirect_uri and settings.github_redirect_uri.strip():
+        return settings.github_redirect_uri.strip()
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    if host and "localhost" not in host and "127.0.0.1" not in host:
+        base_url = f"{proto}://{host}".rstrip("/")
+    else:
+        base_url = (settings.backend_url or "http://localhost:8765").rstrip("/")
+    return f"{base_url}/auth/oauth/github/callback"
+
+
 @router.get("/oauth/start")
 async def start_github_integration_oauth(
     request: Request,
@@ -120,15 +132,24 @@ async def start_github_integration_oauth(
     if not settings.github_client_id or not settings.github_client_secret:
         raise HTTPException(status_code=400, detail="GitHub OAuth is not configured on this server.")
     org_id = await _resolve_org_id(str(current_user.id), db)
-    state = secrets.token_urlsafe(24)
+    state = f"gh_int:{secrets.token_urlsafe(24)}"
+    redirect_uri = _resolve_oauth_redirect_uri(request)
+    frontend_origin = (settings.frontend_url or "http://localhost:3000").rstrip("/")
+    referer = request.headers.get("referer")
+    if referer:
+        try:
+            parsed = urllib.parse.urlparse(referer)
+            if parsed.scheme and parsed.netloc:
+                frontend_origin = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+        except Exception:
+            pass
     _GH_OAUTH_STATES[state] = {
         "user_id": str(current_user.id),
         "org_id": org_id,
         "project_id": project_id,
+        "redirect_uri": redirect_uri,
+        "frontend_origin": frontend_origin,
     }
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("host", "localhost:8765")
-    redirect_uri = f"{proto}://{host}/integrations/github/oauth/callback"
     auth_url = (
         "https://github.com/login/oauth/authorize"
         f"?client_id={settings.github_client_id}"
@@ -139,25 +160,28 @@ async def start_github_integration_oauth(
     return {"auth_url": auth_url}
 
 
-@router.get("/oauth/callback")
-async def github_integration_oauth_callback(
-    code: str = Query(...),
-    state: str = Query(...),
-    db: AsyncSession = Depends(get_db),
-):
+async def complete_github_integration_oauth(
+    code: str,
+    state: str,
+    db: AsyncSession,
+) -> RedirectResponse:
     meta = _GH_OAUTH_STATES.pop(state, None)
     if not meta:
         raise HTTPException(status_code=400, detail="Invalid or expired OAuth state")
+
+    token_payload = {
+        "client_id": settings.github_client_id,
+        "client_secret": settings.github_client_secret,
+        "code": code,
+    }
+    if meta.get("redirect_uri"):
+        token_payload["redirect_uri"] = meta["redirect_uri"]
 
     async with httpx.AsyncClient(timeout=15.0) as client:
         token_resp = await client.post(
             "https://github.com/login/oauth/access_token",
             headers={"Accept": "application/json"},
-            data={
-                "client_id": settings.github_client_id,
-                "client_secret": settings.github_client_secret,
-                "code": code,
-            },
+            data=token_payload,
         )
         token_data = token_resp.json()
         access_token = token_data.get("access_token")
@@ -191,8 +215,17 @@ async def github_integration_oauth_callback(
         )
     await db.commit()
 
-    frontend_url = (settings.frontend_url or "http://localhost:3000").rstrip("/")
+    frontend_url = (meta.get("frontend_origin") or settings.frontend_url or "http://localhost:3000").rstrip("/")
     return RedirectResponse(url=f"{frontend_url}/settings/integrations?github=connected")
+
+
+@router.get("/oauth/callback")
+async def github_integration_oauth_callback(
+    code: str = Query(...),
+    state: str = Query(...),
+    db: AsyncSession = Depends(get_db),
+):
+    return await complete_github_integration_oauth(code=code, state=state, db=db)
 
 
 @router.post("/connect-token")
