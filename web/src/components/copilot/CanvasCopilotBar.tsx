@@ -1253,6 +1253,9 @@ export function CanvasCopilotBar({
 
         {/* Floating Command Pill */}
         <div className="relative flex items-center gap-1.5 p-1.5 pl-2.5 pr-2 rounded-2xl border border-white/[0.08] bg-[#111115]/95 text-zinc-100 shadow-2xl backdrop-blur-xl hover:border-white/[0.14] transition-colors">
+          <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-zinc-800 border border-white/[0.08] text-zinc-400 leading-none flex-shrink-0">
+            BETA
+          </span>
           {/* Inspo Button */}
           <button
             type="button"
