@@ -75,9 +75,9 @@ export default function MarketingNav() {
               <Image 
                 src="/logo.png" 
                 alt="STAGE Logo" 
-                width={140}
-                height={50}
-                className="h-8 sm:h-9 w-auto object-contain dark-theme-logo group-hover:opacity-90 transition-opacity" 
+                width={180}
+                height={64}
+                className="h-12 sm:h-14 w-auto object-contain dark-theme-logo group-hover:opacity-90 transition-opacity" 
                 priority
               />
             </Link>

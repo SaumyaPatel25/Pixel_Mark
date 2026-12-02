@@ -1189,11 +1189,10 @@ html[data-theme="dark"] .mkt-hero-capability-card[data-accent="shadow-dom"] .mkt
 }
 
 html[data-theme="dark"] .dark-theme-logo {
-  /* Provides a solid 1px white stroke around the letters/shapes of the transparent PNG */
-  filter: drop-shadow(1px 1px 0 #ffffff)
-          drop-shadow(-1px -1px 0 #ffffff)
-          drop-shadow(1px -1px 0 #ffffff)
-          drop-shadow(-1px 1px 0 #ffffff);
+  background: rgba(248, 250, 252, 0.96);
+  padding: 4px 12px;
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 /* ─── DarkHeroAura — static orb ambient animations ──────────────────────── */
