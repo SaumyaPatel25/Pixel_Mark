@@ -760,7 +760,7 @@ function ProjectPageContent() {
         </AnimatePresence>
 
         {/* Comments Drawer (Bottom sheet on mobile, Movable & Closable floating menu on desktop) */}
-        {typeof document !== 'undefined' && createPortal(
+        {hasMounted && createPortal(
           <AnimatePresence>
             {view !== 'details' && isCommandCenterOpen && (
                 <motion.div
