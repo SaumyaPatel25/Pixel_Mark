@@ -2474,7 +2474,7 @@ export function AuditSurface({
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="w-full h-[100dvh] flex bg-black relative select-none">
+    <div className="w-full h-full flex bg-black relative select-none">
       <ScreenshotPermissionBanner />
       <RegionSelectionOverlay 
         onConfirm={handleRegionConfirm} 
@@ -2655,8 +2655,8 @@ export function AuditSurface({
 
         {/* Top bar */}
         <div className={cn(
-          "bg-[#0d0d14] border-b border-white/5 text-white/60 text-xs px-2.5 sm:px-4 md:px-5 flex items-center justify-between z-20 select-none gap-2 sm:gap-4 transition-all duration-300",
-          isHeaderCollapsed ? "h-0 overflow-hidden border-b-0 py-0 opacity-0" : "h-8 sm:h-10 md:h-12"
+          "bg-[#0d0d12] border-b border-white/[0.06] text-zinc-400 text-xs px-3 sm:px-4 flex items-center justify-between z-20 select-none gap-2 sm:gap-3 transition-all duration-300 flex-shrink-0",
+          isHeaderCollapsed ? "h-0 overflow-hidden border-b-0 py-0 opacity-0" : "h-10"
         )}>
 
           {/* Left: back + URL */}
@@ -2730,26 +2730,26 @@ export function AuditSurface({
           </div>
 
           {/* Right: controls */}
-          <div className="flex items-center gap-3 flex-shrink-0">
+          <div className="flex items-center gap-2 flex-shrink-0">
 
             {/* ── Focus Mode Button ────────────────────────────── */}
             <button
               onClick={() => onHeaderCollapsedChange?.(!isHeaderCollapsed)}
               title="Focus Mode (Hide Headers)"
-              className="hidden md:flex h-8 rounded-xl font-extrabold text-[10px] uppercase tracking-widest px-3 items-center gap-1.5 transition-all border border-[#293681]/20 bg-white/5 text-slate-300 hover:bg-white/10 active:scale-95 focus:ring-2 focus:ring-purple-400 focus:outline-none"
+              className="hidden md:flex h-7 rounded-lg font-medium text-xs px-2.5 items-center gap-1.5 transition-colors border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08] hover:text-white cursor-pointer"
             >
-              <Minimize2 className="w-3.5 h-3.5" />
-              Focus Mode
+              <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Focus</span>
             </button>
 
             {/* ── Tutorial Button ────────────────────────────── */}
             <button
               onClick={() => startOnboarding(reviewerIdentity ? 'reviewer' : 'developer')}
-              title="Start Interactive Tutorial"
-              className="hidden md:flex h-8 rounded-xl font-extrabold text-[10px] uppercase tracking-widest px-3 items-center gap-1.5 transition-all border border-purple-500/20 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 active:scale-95 focus:ring-2 focus:ring-purple-400 focus:outline-none cursor-pointer"
+              title="Start Interactive Guide"
+              className="hidden lg:flex h-7 rounded-lg font-medium text-xs px-2.5 items-center gap-1.5 transition-colors border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08] hover:text-white cursor-pointer"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-purple-400" />
-              Tutorial
+              <HelpCircle className="w-3.5 h-3.5 text-zinc-400" strokeWidth={1.5} />
+              <span>Guide</span>
             </button>
 
             {/* ── Share Review CTA ────────────────────────────── */}
@@ -2759,16 +2759,14 @@ export function AuditSurface({
                 setIsSharePanelOpen(true)
                 useOnboardingStore.getState().completeTask('share_session')
               }}
-              className="h-6.5 sm:h-8 rounded-lg sm:rounded-xl font-extrabold text-[9px] sm:text-[10px] uppercase tracking-widest px-2 sm:px-3 flex items-center gap-1 sm:gap-1.5 transition-all border border-[#293681]/20 bg-white/5 text-slate-300 hover:bg-white/10 active:scale-95 focus:ring-2 focus:ring-purple-400 focus:outline-none"
+              className="h-7 rounded-lg font-medium text-xs px-2.5 flex items-center gap-1.5 transition-colors border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08] hover:text-white cursor-pointer"
             >
-              <Share2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              <span className="hidden sm:inline">Share Review</span>
+              <Share2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Share</span>
             </button>
 
-
-
-            {/* ── MODE SWITCHER: Comment Mode / Edit Mode (Hidden on mobile, handled by bottom bar) ────────── */}
-            <div className="hidden md:flex items-center p-0.5 rounded-xl bg-white/[0.04] border border-white/10 select-none">
+            {/* ── MODE SWITCHER: Comment Mode / Edit Mode ────────── */}
+            <div className="hidden md:flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.08] select-none">
               <button
                 id="canvas-mode-comment-btn"
                 aria-label="Switch to Comment Mode"
@@ -2777,14 +2775,14 @@ export function AuditSurface({
                   setFeedbackModeActive(true)
                 }}
                 className={cn(
-                  "h-7 px-3 rounded-lg font-extrabold text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer",
+                  "h-6 px-2.5 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer",
                   canvasMode === 'comment'
-                    ? "bg-purple-600 text-white shadow-md shadow-purple-900/40"
-                    : "text-slate-400 hover:text-white hover:bg-white/5"
+                    ? "bg-zinc-800 text-zinc-100"
+                    : "text-zinc-400 hover:text-zinc-100"
                 )}
               >
-                <Plus className="w-3 h-3" />
-                Comment Mode
+                <Plus className="w-3 h-3" strokeWidth={1.5} />
+                <span>Comment</span>
               </button>
               {shareToken && domEditAvailable ? (
                 <button
@@ -2795,19 +2793,19 @@ export function AuditSurface({
                     setFeedbackModeActive(false)
                   }}
                   className={cn(
-                    "h-7 px-3 rounded-lg font-extrabold text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer",
+                    "h-6 px-2.5 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer",
                     canvasMode === 'edit'
-                      ? "bg-purple-600 text-white shadow-md shadow-purple-900/40"
-                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                      ? "bg-zinc-800 text-zinc-100"
+                      : "text-zinc-400 hover:text-zinc-100"
                   )}
                 >
-                  <Layers className="w-3 h-3" />
-                  Suggest Edits
+                  <Layers className="w-3 h-3" strokeWidth={1.5} />
+                  <span>Edit</span>
                 </button>
               ) : null}
             </div>
 
-            {/* ── PRIMARY CTA: Leave Feedback (Desktop only, mobile has bottom bar) ── */}
+            {/* ── PRIMARY CTA: Leave Feedback (Desktop only) ── */}
             <button
               id="leave-feedback-btn"
               aria-label="Leave visual feedback on the page"
@@ -2818,26 +2816,26 @@ export function AuditSurface({
                 setManualPlacementMode(false)
               }}
               className={cn(
-                "hidden md:flex h-8 rounded-xl font-extrabold text-[10px] uppercase tracking-widest px-4 items-center gap-1.5 transition-all border focus:ring-2 focus:ring-purple-500 focus:outline-none",
+                "hidden md:flex h-7 rounded-lg font-semibold text-xs px-3 items-center gap-1.5 transition-colors cursor-pointer",
                 feedbackModeActive
-                  ? "bg-purple-500 border-purple-400 text-white shadow-lg shadow-purple-900/40 scale-105"
-                  : "bg-purple-600 hover:bg-purple-500 active:scale-95 border-purple-500/30 text-white shadow-lg shadow-purple-900/20"
+                  ? "bg-indigo-500 text-white"
+                  : "bg-zinc-100 hover:bg-white text-zinc-950"
               )}
             >
               {feedbackModeActive
-                ? <><Zap className="w-3.5 h-3.5 animate-pulse" /> Feedback Active</>
-                : <><Plus className="w-3.5 h-3.5" /> Leave Feedback</>
+                ? <><Zap className="w-3.5 h-3.5" strokeWidth={1.5} /> <span>Pinning active</span></>
+                : <><Plus className="w-3.5 h-3.5" strokeWidth={1.5} /> <span>Leave feedback</span></>
               }
             </button>
 
-            {/* ── SECONDARY: Advanced Marker Mode toggle (hidden on mobile) ── */}
-            <div className="flex items-center gap-1.5 rounded-xl px-2.5 py-1 select-none border bg-white/[0.03] border-white/5 max-md:hidden">
-              <button onClick={() => setDeviceViewport('mobile')} className={`p-1 rounded-lg transition-colors ${deviceViewport === 'mobile' ? 'bg-purple-500 text-white' : 'text-white/40 hover:text-white'}`} title="Mobile (375px)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg></button>
-              <button onClick={() => setDeviceViewport('tablet')} className={`p-1 rounded-lg transition-colors ${deviceViewport === 'tablet' ? 'bg-purple-500 text-white' : 'text-white/40 hover:text-white'}`} title="Tablet (768px)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg></button>
-              <button onClick={() => setDeviceViewport('desktop')} className={`p-1 rounded-lg transition-colors ${deviceViewport === 'desktop' ? 'bg-purple-500 text-white' : 'text-white/40 hover:text-white'}`} title="Desktop (100%)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg></button>
+            {/* ── Device Viewport Switcher ── */}
+            <div className="flex items-center gap-0.5 rounded-lg p-0.5 select-none border bg-white/[0.03] border-white/[0.08] max-md:hidden">
+              <button onClick={() => setDeviceViewport('mobile')} className={`p-1 rounded-md transition-colors cursor-pointer ${deviceViewport === 'mobile' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`} title="Mobile (375px)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg></button>
+              <button onClick={() => setDeviceViewport('tablet')} className={`p-1 rounded-md transition-colors cursor-pointer ${deviceViewport === 'tablet' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`} title="Tablet (768px)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg></button>
+              <button onClick={() => setDeviceViewport('desktop')} className={`p-1 rounded-md transition-colors cursor-pointer ${deviceViewport === 'desktop' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`} title="Desktop (100%)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg></button>
             </div>
-            <div className="flex items-center gap-2 bg-white/[0.03] border border-white/5 px-3 py-1 rounded-xl max-md:hidden">
-              <label htmlFor="marker-mode-switch" className="text-[9px] font-black text-white/40 uppercase tracking-widest cursor-pointer select-none">
+            <div className="flex items-center gap-2 bg-white/[0.03] border border-white/[0.08] px-2.5 h-7 rounded-lg max-md:hidden">
+              <label htmlFor="marker-mode-switch" className="text-[11px] font-medium text-zinc-400 cursor-pointer select-none">
                 Alt+Click
               </label>
               <button

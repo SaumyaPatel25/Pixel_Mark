@@ -718,35 +718,8 @@ function ProjectPageContent() {
                         </Button>
                      </div>
               ) : (
-                    <div className={cn(
-                      "w-full h-full bg-pm-bg flex flex-col overflow-hidden transition-all duration-300",
-                      isHeaderCollapsed ? "p-0" : "p-0 md:p-2"
-                    )}>
-                      {/* Premium Device Frame Mockup Header (Desktop only: hidden on mobile to maximize canvas space) */}
-                      <div className={cn(
-                        "rounded-t-xl bg-pm-surface-2 border-t border-x border-pm-border hidden md:flex items-center justify-between px-4 flex-shrink-0 relative shadow-sm transition-all duration-300",
-                        isHeaderCollapsed ? "h-0 overflow-hidden border-t-0 py-0 opacity-0" : "h-7.5"
-                      )}>
-                        <div className="flex items-center gap-1">
-                          <div className="w-2 h-2 rounded-full bg-pm-muted/40" />
-                          <div className="w-2 h-2 rounded-full bg-pm-muted/40" />
-                          <div className="w-2 h-2 rounded-full bg-pm-muted/40" />
-                        </div>
-                        <div className="absolute left-1/2 -translate-x-1/2 text-[9px] font-mono text-pm-muted uppercase tracking-widest bg-pm-surface px-4 py-0.5 rounded-md border border-pm-border max-w-[200px] sm:max-w-xs md:max-w-md truncate text-center transition-all">
-                          {currentProject?.url || "Audit Canvas Substrate"}
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[8px] font-black uppercase tracking-wider text-pm-muted font-mono">
-                          <span className="w-1 h-1 rounded-full bg-pm-accent animate-pulse" />
-                          Review Active
-                        </div>
-                      </div>
-                      
-                      <div className={cn(
-                        "flex-1 relative bg-pm-surface-2 transition-all duration-300",
-                        isHeaderCollapsed 
-                          ? "border-none rounded-none shadow-none" 
-                          : "border-b border-x border-pm-border rounded-none md:rounded-b-xl overflow-hidden shadow-md"
-                      )}>
+                    <div className="w-full h-full bg-black flex flex-col overflow-hidden">
+                      <div className="flex-1 relative bg-black overflow-hidden">
                         {sessionId ? (
                           <AuditSurface
                             sessionId={sessionId}

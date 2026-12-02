@@ -177,8 +177,8 @@ export default function PageTabBar({
 
   return (
     <div className={cn(
-      "bg-[#09090d] border-b border-white/[0.04] items-center justify-between select-none relative z-30 transition-all",
-      visibleVisits.length <= 1 ? "hidden md:flex h-11 px-4" : "flex h-8 md:h-11 px-2 md:px-4"
+      "bg-[#09090d] border-b border-white/[0.04] items-center justify-between select-none relative z-30 transition-all flex-shrink-0",
+      visibleVisits.length <= 1 ? "hidden md:flex h-9 px-3" : "flex h-8 md:h-9 px-2 md:px-3"
     )}>
       
       {/* History controls */}
@@ -322,9 +322,9 @@ export default function PageTabBar({
       <div className="hidden md:block h-5 w-px bg-white/5 flex-shrink-0 ml-4 mr-4" />
 
       {/* Stats Summary indicator (Desktop only) */}
-      <div className="hidden md:flex items-center gap-2 flex-shrink-0 text-white/80 text-[9px] font-black uppercase tracking-widest bg-white/[0.04] border border-white/10 px-3 py-1.5 rounded-lg">
-        <Compass className="w-3.5 h-3.5 text-purple-400" />
-        <span>Visited: {visibleVisits.length} pages</span>
+      <div className="hidden md:flex items-center gap-1.5 flex-shrink-0 text-zinc-400 text-[11px] font-medium bg-white/[0.03] border border-white/[0.06] px-2.5 py-1 rounded-md">
+        <Compass className="w-3.5 h-3.5 text-zinc-400" strokeWidth={1.5} />
+        <span>{visibleVisits.length} {visibleVisits.length === 1 ? 'page' : 'pages'}</span>
       </div>
 
     </div>
