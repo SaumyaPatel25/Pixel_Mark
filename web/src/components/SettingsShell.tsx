@@ -3,7 +3,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { User, Cpu, Key, Bell, ArrowLeft } from 'lucide-react'
+import { User, Cpu, Key, Bell, ArrowLeft, GitBranch } from 'lucide-react'
 
 interface SettingsShellProps {
   children: React.ReactNode
@@ -35,7 +35,15 @@ export default function SettingsShell({
       name: 'AI Providers',
       href: '/settings/ai',
       icon: Cpu,
-      desc: 'Configure custom LLM models'
+      desc: 'Configure custom LLM models',
+      beta: true
+    },
+    {
+      name: 'GitHub Issues',
+      href: '/settings/integrations',
+      icon: GitBranch,
+      desc: 'Raise GitHub issues from client pins',
+      beta: true
     },
     {
       name: 'Developer API Keys',
@@ -94,8 +102,15 @@ export default function SettingsShell({
                   <div className={`p-2 rounded-xl border ${isActive ? 'bg-pm-accent-subtle border-pm-border' : 'bg-pm-surface-2 border-pm-border group-hover:bg-pm-surface'}`}>
                     <Icon className={`w-4 h-4 ${isActive ? 'text-pm-accent' : 'text-pm-muted group-hover:text-pm-accent/80'}`} />
                   </div>
-                  <div className="space-y-0.5 mt-0.5">
-                    <p className={`text-xs font-extrabold ${isActive ? 'text-pm-accent' : 'text-pm-text/80 group-hover:text-pm-text'}`}>{tab.name}</p>
+                  <div className="space-y-0.5 mt-0.5 min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <p className={`text-xs font-extrabold ${isActive ? 'text-pm-accent' : 'text-pm-text/80 group-hover:text-pm-text'}`}>{tab.name}</p>
+                      {(tab as any).beta && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-pm-surface-2 border border-pm-border text-pm-muted leading-none">
+                          Beta
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[10px] text-pm-muted font-semibold leading-normal">{tab.desc}</p>
                   </div>
                 </Link>

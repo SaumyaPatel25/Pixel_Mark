@@ -828,11 +828,14 @@ export const api = {
     async analyzeSite(data: {
       title?: string
       description?: string
+      hero_summary?: string
+      nav_items?: string[]
       headings?: any[]
       dominant_colors?: string[]
       colors?: string[]
       cta_buttons?: any[]
       ctas?: any[]
+      focused_element?: any
       mock_client?: boolean
     }) {
       return apiQueue.enqueueRead('Analyzing site design context...', () =>
@@ -852,7 +855,15 @@ export const api = {
       text_mutation?: string | null
       client_summary: string
       developer_explanation?: string | null
+      developer_directive?: string | null
+      benchmark_name?: string | null
+      benchmark_url?: string | null
+      benchmark_pattern?: string | null
+      developer_code_spec?: string | null
       rect?: Record<string, any> | null
+      page_url?: string | null
+      offset_x_ratio?: number | null
+      offset_y_ratio?: number | null
     }) {
       return apiQueue.enqueueWrite('Confirming AI copilot pin...', () =>
         request('/api/copilot/confirm-pin', {
@@ -882,6 +893,95 @@ export const api = {
           body: JSON.stringify(data),
         })
       )
+    },
+  },
+
+  // TUNNELS (Ephemeral Local Site Sharing)
+  tunnels: {
+    async create(data: {
+      duration_minutes?: number
+      expires_at?: string
+      project_id?: string
+      share_link_id?: string
+      github_repo?: string
+      cloud_mode?: string
+    }): Promise<{
+      tunnel_id: string
+      connect_token: string
+      tunnel_url: string
+      expires_at: string | null
+      cloud_mode: string
+    }> {
+      return apiQueue.enqueueWrite('Creating temporary tunnel...', () =>
+        request('/tunnels/create', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        })
+      )
+    },
+    async status(tunnelId: string): Promise<{
+      tunnel_id: string
+      connected: boolean
+      has_snapshot: boolean
+      has_bundle: boolean
+      cloud_mode: string
+      expires_at: string | null
+      is_revoked: boolean
+    }> {
+      return request(`/tunnels/${tunnelId}/status`)
+    },
+    async revoke(tunnelId: string) {
+      return request(`/tunnels/${tunnelId}/revoke`, { method: 'POST' })
+    },
+    async githubWorkflow(tunnelId: string): Promise<{
+      tunnel_id: string
+      workflow_path: string
+      yaml: string
+    }> {
+      return request(`/tunnels/${tunnelId}/github-workflow`)
+    },
+  },
+
+  // GITHUB INTEGRATION
+  githubIntegration: {
+    async status(projectId?: string) {
+      const q = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''
+      return request(`/integrations/github/status${q}`)
+    },
+    async startOAuth(projectId?: string): Promise<{ auth_url: string }> {
+      const q = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''
+      return request(`/integrations/github/oauth/start${q}`)
+    },
+    async connectToken(data: {
+      token: string
+      project_id?: string
+      github_repo?: string
+      auto_create_issues?: boolean
+    }) {
+      return request('/integrations/github/connect-token', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      })
+    },
+    async listRepos(projectId?: string): Promise<{
+      repos: Array<{ full_name: string; private: boolean; default_branch: string }>
+    }> {
+      const q = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''
+      return request(`/integrations/github/repos${q}`)
+    },
+    async saveConfig(data: {
+      project_id?: string
+      github_repo?: string
+      auto_create_issues: boolean
+    }) {
+      return request('/integrations/github/config', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      })
+    },
+    async disconnect(projectId?: string) {
+      const q = projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''
+      return request(`/integrations/github${q}`, { method: 'DELETE' })
     },
   },
 

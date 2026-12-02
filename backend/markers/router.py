@@ -267,6 +267,13 @@ async def create_marker(
     except Exception as ne:
         logger.warning(f"[STAGE Notification] Failed to emit marker_created event: {ne}")
 
+    try:
+        import asyncio
+        from routes.github_integration import dispatch_github_issue_for_marker
+        asyncio.create_task(dispatch_github_issue_for_marker(marker.id))
+    except Exception:
+        pass
+
     return marker
 
 

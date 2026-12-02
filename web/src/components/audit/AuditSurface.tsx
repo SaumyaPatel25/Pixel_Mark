@@ -5,12 +5,13 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useDOMEditStore } from '@/store/domEditStore'
 
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useDragControls } from 'framer-motion'
 import {
   ArrowLeft, Monitor, Pin, Plus, X, Check,
   AlertTriangle, ChevronDown, MousePointer2, Layers,
   Type, Navigation2, Eye, Cpu, HelpCircle, Zap, Pencil, Share2, Minimize2, Maximize2,
-  MessageSquare, PanelRightClose, Trash2, Move
+  MessageSquare, PanelRightClose, Trash2, Move, Sparkles, ExternalLink
 } from 'lucide-react'
 import { StageSpinner, StageLoader } from '@/components/ui/StageLoader'
 import { ShareLinkPanel } from '@/components/share/ShareLinkPanel'
@@ -77,6 +78,7 @@ interface AuditSurfaceProps {
   isHeaderCollapsed?: boolean
   onHeaderCollapsedChange?: (collapsed: boolean) => void
   domEditAvailable?: boolean
+  initialMarkerId?: string | null
 }
 
 type Severity = 'low' | 'medium' | 'high' | 'critical'
@@ -92,6 +94,8 @@ interface CaptureContext {
   viewport_y: number
   displayX?: number
   displayY?: number
+  offset_x_ratio?: number | null
+  offset_y_ratio?: number | null
 
   // Element context
   element_selector: string
@@ -337,18 +341,25 @@ export function AuditSurface({
   shouldConnectSocket = true,
   isHeaderCollapsed = false,
   onHeaderCollapsedChange,
-  domEditAvailable = false
+  domEditAvailable = false,
+  initialMarkerId = null
 }: AuditSurfaceProps) {
   const addToast = useUIStore(s => s.addToast)
   const isCommandCenterOpen = useUIStore(s => s.isCommandCenterOpen)
   const toggleCommandCenter = useUIStore(s => s.toggleCommandCenter)
-  const markerCount = useMarkerStore(s => s.orderedMarkerIds.length)
+  const { markersById, orderedMarkerIds, createMarkerViaApi, updateMarkerViaApi, moveMarkerViaApi, deleteMarkerViaApi, selectMarker, selectedMarkerId } = useMarkerStore()
+  const markerCount = orderedMarkerIds.length
   const [isFloatingFeedbackDismissed, setIsFloatingFeedbackDismissed] = useState(false)
   const [isFocusBarDismissed, setIsFocusBarDismissed] = useState(false)
   const isDraggingFloatingFeedbackRef = useRef(false)
   const API_BASE = getApiBaseUrl()
   const [initialProxyUrl, setInitialProxyUrl] = useState<string | null>(null)
   const iframeRef = useRef<HTMLIFrameElement>(null)
+  const [iframeElement, setIframeElement] = useState<HTMLIFrameElement | null>(null)
+  const handleIframeRef = useCallback((el: HTMLIFrameElement | null) => {
+    (iframeRef as any).current = el
+    setIframeElement(el)
+  }, [])
   const isDraggingExitFocusRef = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
@@ -385,7 +396,9 @@ export function AuditSurface({
   const [degradedAssets, setDegradedAssets] = useState<{ url: string; tagName: string }[]>([])
   const [bootTimeout, setBootTimeout] = useState(false)
   const [deviceViewport, setDeviceViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
-  const [isMobileDevice, setIsMobileDevice] = useState(false)
+  const [isMobileDevice, setIsMobileDevice] = useState(
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  )
   const [mobileDesktopMode, setMobileDesktopMode] = useState<'mobile' | 'desktop'>('mobile')
   const [siteNotMobileOptimized, setSiteNotMobileOptimized] = useState<{
     hasMetaViewport?: boolean
@@ -403,6 +416,7 @@ export function AuditSurface({
       setIsMobileDevice(isMobile)
       if (isMobile) {
         setScreenshotPanelExpanded(false)
+        setIsListSidebarOpen(false)
       }
       if (containerRef.current) {
         setContainerWidth(containerRef.current.clientWidth)
@@ -425,8 +439,19 @@ export function AuditSurface({
         sessionStorage.setItem(`stage_session_ready_${sessionId}`, 'true')
         try { sessionStorage.setItem(`stage_session_renderer_${sessionId}`, rendererType); } catch (_) {}
       }
+      // Re-trigger element highlight if a marker was requested via URL/props
+      if (selectedMarkerId) {
+        const marker = markersById[selectedMarkerId]
+        if (marker && iframeRef.current?.contentWindow) {
+          iframeRef.current.contentWindow.postMessage({
+            type: 'STAGE_HIGHLIGHT_ELEMENT',
+            selector: marker.target_selector,
+            xpath: marker.target_xpath
+          }, '*')
+        }
+      }
     }
-  }, [readinessState, sessionId, rendererType])
+  }, [readinessState, sessionId, rendererType, selectedMarkerId, markersById])
 
   const bootIdRef = useRef(0)
 
@@ -576,7 +601,6 @@ export function AuditSurface({
   const [isHoveringOverlay, setIsHoveringOverlay] = useState(false)
   
   // Phase 4: Canonical Marker Store Integration
-  const { markersById, orderedMarkerIds, createMarkerViaApi, updateMarkerViaApi, moveMarkerViaApi, deleteMarkerViaApi, selectMarker, selectedMarkerId } = useMarkerStore()
   const markers = Object.values(markersById).filter(m => !m.is_deleted)
   
   // Setup Realtime Sync
@@ -611,7 +635,19 @@ export function AuditSurface({
   // Phase 4 Feedback drawer state extensions
   const [issueTitle, setIssueTitle] = useState('')
   const [tags, setTags] = useState('')
-  const [isListSidebarOpen, setIsListSidebarOpen] = useState(!!shareToken)
+  const [isListSidebarOpen, setIsListSidebarOpen] = useState(
+    typeof window !== 'undefined' && window.innerWidth >= 768 ? !!shareToken : false
+  )
+
+  // Synchronize target marker from URL query or initialMarkerId prop
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const urlParams = new URLSearchParams(window.location.search)
+    const targetMarkerId = initialMarkerId || urlParams.get('marker')
+    if (targetMarkerId && targetMarkerId !== selectedMarkerId) {
+      selectMarker(targetMarkerId)
+    }
+  }, [initialMarkerId])
   
   // Collapsible Evidence Panel States (Phase 3.5 Upgrade)
   const [inspectorPanelExpanded, setInspectorPanelExpanded] = useState(false)
@@ -847,8 +883,7 @@ export function AuditSurface({
 
   useEffect(() => {
     if (selectedMarkerId) {
-      setIsDrawerOpen(true)
-      const marker = useMarkerStore.getState().markersById[selectedMarkerId]
+      const marker = markersById[selectedMarkerId] || useMarkerStore.getState().markersById[selectedMarkerId]
       if (marker) {
         const existingMode = useScreenshotStore.getState().markerModes[selectedMarkerId] || 'element'
         useScreenshotStore.getState().setModeForMarker(selectedMarkerId, existingMode)
@@ -887,9 +922,18 @@ export function AuditSurface({
         setStatusVal(marker.status ?? 'open')
         setIssueTitle(marker.title ?? '')
 
-        const loadedType = ((marker as any).category || (marker as any).issue_type) as IssueType
-        if (loadedType && ISSUE_TYPES.some(t => t.value === loadedType)) {
-          setIssueType(loadedType)
+        const rawLoaded = String((marker as any).issue_type || (marker as any).issueType || (marker as any).category || '').trim().toLowerCase()
+        const normalizedLoaded: IssueType | null = 
+          rawLoaded.includes('copy') ? 'copy' :
+          rawLoaded.includes('nav') ? 'navigation' :
+          rawLoaded.includes('interact') ? 'interaction' :
+          rawLoaded.includes('render') ? 'rendering' :
+          (rawLoaded.includes('canvas') || rawLoaded.includes('webgl') || rawLoaded.includes('3d')) ? 'canvas_webgl' :
+          rawLoaded.includes('layout') ? 'layout' :
+          rawLoaded === 'other' ? 'other' : null
+
+        if (normalizedLoaded && ISSUE_TYPES.some(t => t.value === normalizedLoaded)) {
+          setIssueType(normalizedLoaded)
           setIsIssueTypeManuallySet(true)
         } else {
           const inferred = inferIssueType({
@@ -905,9 +949,25 @@ export function AuditSurface({
           setIssueType(inferred)
           setIsIssueTypeManuallySet(false)
         }
+
+        setIsDrawerOpen(true)
+
+        // Highlight element in iframe if selector or xpath available
+        if (iframeRef.current?.contentWindow) {
+          iframeRef.current.contentWindow.postMessage({
+            type: 'STAGE_HIGHLIGHT_ELEMENT',
+            selector: marker.target_selector,
+            xpath: marker.target_xpath
+          }, '*')
+        }
+
+        // If marker is on a different page URL, navigate iframe
+        if (marker.page_url && marker.page_url !== currentUrl && !marker.page_url.startsWith('about:')) {
+          handleSelectPage(marker.page_url)
+        }
       }
     }
-  }, [selectedMarkerId])
+  }, [selectedMarkerId, markersById])
 
   // Save current active draft form state to localStorage
   useEffect(() => {
@@ -1677,16 +1737,29 @@ export function AuditSurface({
           const safeRendererType = normalizeRendererType(normalized.rendererType || rendererType || 'dom')
           const safeAnchorKind = normalized.anchorKind || (normalized.target?.selector ? 'dom-relative' : 'viewport-absolute')
 
+          const rawAnchor = rawData.canonical_anchor || rawData.canonicalAnchor || {}
+          const rawOffsetX = normalized.offsetXRatio ?? rawData.offset_x_ratio ?? rawData.offsetXRatio ?? rawAnchor.offset_x_ratio ?? rawAnchor.offsetXRatio ?? null
+          const rawOffsetY = normalized.offsetYRatio ?? rawData.offset_y_ratio ?? rawData.offsetYRatio ?? rawAnchor.offset_y_ratio ?? rawAnchor.offsetYRatio ?? null
+          const extractedOffsetX = rawOffsetX !== null && rawOffsetX !== undefined && !isNaN(Number(rawOffsetX)) ? Math.max(0, Math.min(1, Number(rawOffsetX))) : 0.5
+          const extractedOffsetY = rawOffsetY !== null && rawOffsetY !== undefined && !isNaN(Number(rawOffsetY)) ? Math.max(0, Math.min(1, Number(rawOffsetY))) : 0.5
+
+          const iframeViewportX = normalized.coordinates?.clientX ?? (typeof rawData.viewport_x === 'number' ? rawData.viewport_x : (typeof rawData.click?.client_x === 'number' ? rawData.click.client_x : (typeof rawData.click?.viewport_x === 'number' ? rawData.click.viewport_x : coords.clientX)))
+          const iframeViewportY = normalized.coordinates?.clientY ?? (typeof rawData.viewport_y === 'number' ? rawData.viewport_y : (typeof rawData.click?.client_y === 'number' ? rawData.click.client_y : (typeof rawData.click?.viewport_y === 'number' ? rawData.click.viewport_y : coords.clientY)))
+          const capPageX = normalized.coordinates?.pageX ?? normalized.pageX ?? coords.pageX
+          const capPageY = normalized.coordinates?.pageY ?? normalized.pageY ?? coords.pageY
+
           // Build context for the feedback drawer
           const newCaptureCtx: CaptureContext = {
             page_url: normalized.pageUrl || currentUrl,
             page_title: normalized.pageTitle || currentTitle,
-            x: normalized.coordinates?.pageX ?? normalized.pageX ?? 0,
-            y: normalized.coordinates?.pageY ?? normalized.pageY ?? 0,
+            x: capPageX,
+            y: capPageY,
             displayX: normalized.displayX,
             displayY: normalized.displayY,
-            viewport_x: normalized.coordinates?.viewportX ?? normalized.displayX ?? 0,
-            viewport_y: normalized.coordinates?.viewportY ?? normalized.displayY ?? 0,
+            viewport_x: iframeViewportX,
+            viewport_y: iframeViewportY,
+            offset_x_ratio: extractedOffsetX,
+            offset_y_ratio: extractedOffsetY,
             element_selector: normalized.selector || normalized.target?.selector || '',
             element_text: normalized.target?.text || normalized.dom_text_excerpt || '',
             element_tag: normalized.target?.tagName || 'ELEMENT',
@@ -1722,6 +1795,16 @@ export function AuditSurface({
           // Open drawer instantly without network latency or blocking API queues
           selectMarker(null)
           setCaptureCtx(newCaptureCtx)
+          setResolvedPositions(prev => ({
+            ...prev,
+            __draft_pin__: {
+              clientX: iframeViewportX,
+              clientY: iframeViewportY,
+              pageX: capPageX,
+              pageY: capPageY,
+              source: 'initial_click'
+            }
+          }))
           setNoteText('')
           setIssueTitle('')
           setSubmitError(null)
@@ -1841,9 +1924,34 @@ export function AuditSurface({
           break
         }
 
-        case 'STAGE_SCROLL':
-          setScrollPos({ x: data.scrollX || 0, y: data.scrollY || 0 })
+        case 'STAGE_SCROLL': {
+          const sx = data.scrollX || 0
+          const sy = data.scrollY || 0
+          setScrollPos({ x: sx, y: sy })
+          if (iframeRef.current?.contentWindow) {
+            const currentMarkers = Object.values(useMarkerStore.getState().markersById).filter(
+              (m) => !m.is_deleted
+            )
+            if (currentMarkers.length > 0) {
+              iframeRef.current.contentWindow.postMessage(
+                {
+                  type: 'STAGE_RESOLVE_PINS',
+                  markers: currentMarkers.map((m) => ({
+                    id: m.id,
+                    selector: m.target_selector,
+                    xpath: m.target_xpath,
+                    boundingBox: m.element_rect_json,
+                    pageX: m.page_x,
+                    pageY: m.page_y,
+                    textSnippet: (m as any).anchor_text_snippet,
+                  })),
+                },
+                '*'
+              )
+            }
+          }
           break
+        }
 
         case 'STAGE_RESIZE':
           console.log(`[STAGE Frame] Resize event: ${data.width}x${data.height}`)
@@ -1983,8 +2091,8 @@ export function AuditSurface({
       target_selector: captureCtx.element_selector,
       target_xpath: captureCtx.xpath,
       dom_text_excerpt: captureCtx.element_text,
-      offset_x_ratio: 0.5,
-      offset_y_ratio: 0.5,
+      offset_x_ratio: captureCtx.offset_x_ratio ?? 0.5,
+      offset_y_ratio: captureCtx.offset_y_ratio ?? 0.5,
       viewport_x: captureCtx.viewport_x,
       viewport_y: captureCtx.viewport_y,
       page_x: captureCtx.x,
@@ -2039,8 +2147,10 @@ export function AuditSurface({
 
     return {
       id: c.id,
-      selector: c.target_selector,
+      selector: c.target_selector || (c as any).selector,
       xpath: c.target_xpath,
+      text: c.dom_text_excerpt || (c as any).textHint || (c as any).element_text || null,
+      dom_text_excerpt: c.dom_text_excerpt || (c as any).textHint || (c as any).element_text || null,
       boundingBox: c.element_rect_json,
       x: pageX,
       y: pageY,
@@ -2050,7 +2160,15 @@ export function AuditSurface({
         x: capScrollX,
         y: capScrollY
       },
-      pageUrl: c.page_url
+      pageUrl: c.page_url,
+      canonical_anchor: {
+        offset_x_ratio: c.offset_x_ratio ?? 0.5,
+        offset_y_ratio: c.offset_y_ratio ?? 0.5,
+        offsetXRatio: c.offset_x_ratio ?? 0.5,
+        offsetYRatio: c.offset_y_ratio ?? 0.5,
+        page_x: pageX,
+        page_y: pageY
+      }
     }
   }).filter(Boolean))
 
@@ -2086,6 +2204,40 @@ export function AuditSurface({
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [orderedMarkerIds, reviewerIdentity, deleteMarkerViaApi, selectMarker])
+
+  // Relay Alt key state to iframe so Alt+Click works seamlessly even when keyboard focus is in parent window
+  useEffect(() => {
+    const handleAltDown = (e: KeyboardEvent) => {
+      if (e.key === 'Alt' || e.altKey || e.metaKey) {
+        iframeRef.current?.contentWindow?.postMessage({
+          type: 'STAGE_ALT_KEY_STATE',
+          altKey: true
+        }, '*')
+      }
+    }
+    const handleAltUp = (e: KeyboardEvent) => {
+      if (e.key === 'Alt' || (!e.altKey && !e.metaKey)) {
+        iframeRef.current?.contentWindow?.postMessage({
+          type: 'STAGE_ALT_KEY_STATE',
+          altKey: false
+        }, '*')
+      }
+    }
+    const handleBlur = () => {
+      iframeRef.current?.contentWindow?.postMessage({
+        type: 'STAGE_ALT_KEY_STATE',
+        altKey: false
+      }, '*')
+    }
+    window.addEventListener('keydown', handleAltDown, true)
+    window.addEventListener('keyup', handleAltUp, true)
+    window.addEventListener('blur', handleBlur)
+    return () => {
+      window.removeEventListener('keydown', handleAltDown, true)
+      window.removeEventListener('keyup', handleAltUp, true)
+      window.removeEventListener('blur', handleBlur)
+    }
+  }, [])
 
   // ─── Cursor relay: forward cursor coords to iframe so cursor-reactive
   //     backgrounds (spotlight/glow/WebGL mouse effects) keep working when
@@ -2249,6 +2401,12 @@ export function AuditSurface({
           anchor_kind: captureCtx.element_tag === 'MANUAL' ? 'viewport-absolute' : (captureCtx.element_selector ? 'dom-relative' : 'viewport-absolute'),
           page_url: captureCtx.page_url || currentUrl,
           page_title: captureCtx.page_title || currentTitle,
+          target_selector: captureCtx.element_selector || null,
+          target_xpath: captureCtx.xpath || null,
+          dom_text_excerpt: captureCtx.element_text || null,
+          offset_x_ratio: captureCtx.offset_x_ratio ?? 0.5,
+          offset_y_ratio: captureCtx.offset_y_ratio ?? 0.5,
+          element_rect_json: captureCtx.bounding_box || null,
           viewport_x: captureCtx.viewport_x || 0,
           viewport_y: captureCtx.viewport_y || 0,
           page_x: captureCtx.x || 0,
@@ -2259,6 +2417,7 @@ export function AuditSurface({
           scroll_y: captureCtx.scroll_position?.y || 0,
           title: issueTitle.trim(),
           description: noteText.trim(),
+          issue_type: issueType,
           category: issueType,
           priority: severity,
           status: statusVal,
@@ -2277,6 +2436,7 @@ export function AuditSurface({
         const patch = {
           title: issueTitle.trim(),
           description: noteText.trim(),
+          issue_type: issueType,
           category: issueType,
           priority: severity,
           status: statusVal,
@@ -2314,15 +2474,30 @@ export function AuditSurface({
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="w-full h-[100dvh] flex bg-black relative select-none">
+    <div className="w-full h-full flex bg-black relative select-none">
       <ScreenshotPermissionBanner />
       <RegionSelectionOverlay 
         onConfirm={handleRegionConfirm} 
         onCancel={handleRegionCancel} 
       />
 
+      {isListSidebarOpen && isMobileDevice && (
+        <div
+          onClick={() => setIsListSidebarOpen(false)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-45 animate-in fade-in"
+        />
+      )}
+
       {isListSidebarOpen && (
-        <div id="onboarding-feedback-sidebar-reviewer" className="w-80 h-full border-r border-white/5 bg-[#0d0d14] flex flex-col flex-shrink-0 z-30 select-none animate-in slide-in-from-left duration-300">
+        <div 
+          id="onboarding-feedback-sidebar-reviewer" 
+          className={cn(
+            "h-full border-r border-white/5 bg-[#0d0d14] flex flex-col select-none animate-in slide-in-from-left duration-300",
+            isMobileDevice 
+              ? "fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[320px] shadow-2xl" 
+              : "w-80 flex-shrink-0 z-30"
+          )}
+        >
           {/* Sidebar Header */}
           <div className="p-4 border-b border-white/5 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -2409,17 +2584,31 @@ export function AuditSurface({
                             {item.title || 'Untitled Feedback'}
                           </span>
                         </div>
-                        <span className={cn(
-                          "px-1.5 py-0.5 rounded text-[7px] font-black uppercase tracking-wider flex-shrink-0",
-                          item.issueType === 'layout' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' :
-                          item.issueType === 'copy' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
-                          item.issueType === 'interaction' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
-                          item.issueType === 'navigation' ? 'bg-purple-500/10 text-purple-400 border border-purple-500/20' :
-                          item.issueType === 'rendering' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
-                          'bg-slate-500/10 text-slate-400 border border-slate-500/20'
-                        )}>
-                          {item.issueType || 'Other'}
-                        </span>
+                        {(() => {
+                          const rawType = String(item.issue_type || item.issueType || (item as any).category || 'other').trim().toLowerCase()
+                          const normalizedType: IssueType = 
+                            rawType.includes('copy') ? 'copy' :
+                            rawType.includes('nav') ? 'navigation' :
+                            rawType.includes('interact') ? 'interaction' :
+                            rawType.includes('render') ? 'rendering' :
+                            (rawType.includes('canvas') || rawType.includes('webgl') || rawType.includes('3d')) ? 'canvas_webgl' :
+                            rawType.includes('layout') ? 'layout' : 'other'
+                          const matchedType = ISSUE_TYPES.find(t => t.value === normalizedType) || ISSUE_TYPES[ISSUE_TYPES.length - 1]
+                          return (
+                            <span className={cn(
+                              "px-1.5 py-0.5 rounded text-[7px] font-black uppercase tracking-wider flex-shrink-0",
+                              normalizedType === 'layout' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' :
+                              normalizedType === 'copy' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
+                              normalizedType === 'interaction' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
+                              normalizedType === 'navigation' ? 'bg-purple-500/10 text-purple-400 border border-purple-500/20' :
+                              normalizedType === 'rendering' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
+                              normalizedType === 'canvas_webgl' ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20' :
+                              'bg-slate-500/10 text-slate-400 border border-slate-500/20'
+                            )}>
+                              {matchedType.label}
+                            </span>
+                          )
+                        })()}
                       </div>
 
                       {/* Comment description */}
@@ -2466,8 +2655,8 @@ export function AuditSurface({
 
         {/* Top bar */}
         <div className={cn(
-          "bg-[#0d0d14] border-b border-white/5 text-white/60 text-xs px-2.5 sm:px-4 md:px-5 flex items-center justify-between z-20 select-none gap-2 sm:gap-4 transition-all duration-300",
-          isHeaderCollapsed ? "h-0 overflow-hidden border-b-0 py-0 opacity-0" : "h-8 sm:h-10 md:h-12"
+          "bg-[#0d0d12] border-b border-white/[0.06] text-zinc-400 text-xs px-3 sm:px-4 flex items-center justify-between z-20 select-none gap-2 sm:gap-3 transition-all duration-300 flex-shrink-0",
+          isHeaderCollapsed ? "h-0 overflow-hidden border-b-0 py-0 opacity-0" : "h-10"
         )}>
 
           {/* Left: back + URL */}
@@ -2541,26 +2730,26 @@ export function AuditSurface({
           </div>
 
           {/* Right: controls */}
-          <div className="flex items-center gap-3 flex-shrink-0">
+          <div className="flex items-center gap-2 flex-shrink-0">
 
             {/* ── Focus Mode Button ────────────────────────────── */}
             <button
               onClick={() => onHeaderCollapsedChange?.(!isHeaderCollapsed)}
               title="Focus Mode (Hide Headers)"
-              className="hidden md:flex h-8 rounded-xl font-extrabold text-[10px] uppercase tracking-widest px-3 items-center gap-1.5 transition-all border border-[#293681]/20 bg-white/5 text-slate-300 hover:bg-white/10 active:scale-95 focus:ring-2 focus:ring-purple-400 focus:outline-none"
+              className="hidden md:flex h-7 rounded-lg font-medium text-xs px-2.5 items-center gap-1.5 transition-colors border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08] hover:text-white cursor-pointer"
             >
-              <Minimize2 className="w-3.5 h-3.5" />
-              Focus Mode
+              <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Focus</span>
             </button>
 
             {/* ── Tutorial Button ────────────────────────────── */}
             <button
               onClick={() => startOnboarding(reviewerIdentity ? 'reviewer' : 'developer')}
-              title="Start Interactive Tutorial"
-              className="hidden md:flex h-8 rounded-xl font-extrabold text-[10px] uppercase tracking-widest px-3 items-center gap-1.5 transition-all border border-purple-500/20 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 active:scale-95 focus:ring-2 focus:ring-purple-400 focus:outline-none cursor-pointer"
+              title="Start Interactive Guide"
+              className="hidden lg:flex h-7 rounded-lg font-medium text-xs px-2.5 items-center gap-1.5 transition-colors border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08] hover:text-white cursor-pointer"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-purple-400" />
-              Tutorial
+              <HelpCircle className="w-3.5 h-3.5 text-zinc-400" strokeWidth={1.5} />
+              <span>Guide</span>
             </button>
 
             {/* ── Share Review CTA ────────────────────────────── */}
@@ -2570,16 +2759,14 @@ export function AuditSurface({
                 setIsSharePanelOpen(true)
                 useOnboardingStore.getState().completeTask('share_session')
               }}
-              className="h-6.5 sm:h-8 rounded-lg sm:rounded-xl font-extrabold text-[9px] sm:text-[10px] uppercase tracking-widest px-2 sm:px-3 flex items-center gap-1 sm:gap-1.5 transition-all border border-[#293681]/20 bg-white/5 text-slate-300 hover:bg-white/10 active:scale-95 focus:ring-2 focus:ring-purple-400 focus:outline-none"
+              className="h-7 rounded-lg font-medium text-xs px-2.5 flex items-center gap-1.5 transition-colors border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08] hover:text-white cursor-pointer"
             >
-              <Share2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              <span className="hidden sm:inline">Share Review</span>
+              <Share2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Share</span>
             </button>
 
-
-
-            {/* ── MODE SWITCHER: Comment Mode / Edit Mode (Hidden on mobile, handled by bottom bar) ────────── */}
-            <div className="hidden md:flex items-center p-0.5 rounded-xl bg-white/[0.04] border border-white/10 select-none">
+            {/* ── MODE SWITCHER: Comment Mode / Edit Mode ────────── */}
+            <div className="hidden md:flex items-center p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.08] select-none">
               <button
                 id="canvas-mode-comment-btn"
                 aria-label="Switch to Comment Mode"
@@ -2588,14 +2775,14 @@ export function AuditSurface({
                   setFeedbackModeActive(true)
                 }}
                 className={cn(
-                  "h-7 px-3 rounded-lg font-extrabold text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer",
+                  "h-6 px-2.5 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer",
                   canvasMode === 'comment'
-                    ? "bg-purple-600 text-white shadow-md shadow-purple-900/40"
-                    : "text-slate-400 hover:text-white hover:bg-white/5"
+                    ? "bg-zinc-800 text-zinc-100"
+                    : "text-zinc-400 hover:text-zinc-100"
                 )}
               >
-                <Plus className="w-3 h-3" />
-                Comment Mode
+                <Plus className="w-3 h-3" strokeWidth={1.5} />
+                <span>Comment</span>
               </button>
               {shareToken && domEditAvailable ? (
                 <button
@@ -2606,19 +2793,19 @@ export function AuditSurface({
                     setFeedbackModeActive(false)
                   }}
                   className={cn(
-                    "h-7 px-3 rounded-lg font-extrabold text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer",
+                    "h-6 px-2.5 rounded-md font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer",
                     canvasMode === 'edit'
-                      ? "bg-purple-600 text-white shadow-md shadow-purple-900/40"
-                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                      ? "bg-zinc-800 text-zinc-100"
+                      : "text-zinc-400 hover:text-zinc-100"
                   )}
                 >
-                  <Layers className="w-3 h-3" />
-                  Suggest Edits
+                  <Layers className="w-3 h-3" strokeWidth={1.5} />
+                  <span>Edit</span>
                 </button>
               ) : null}
             </div>
 
-            {/* ── PRIMARY CTA: Leave Feedback (Desktop only, mobile has bottom bar) ── */}
+            {/* ── PRIMARY CTA: Leave Feedback (Desktop only) ── */}
             <button
               id="leave-feedback-btn"
               aria-label="Leave visual feedback on the page"
@@ -2629,26 +2816,26 @@ export function AuditSurface({
                 setManualPlacementMode(false)
               }}
               className={cn(
-                "hidden md:flex h-8 rounded-xl font-extrabold text-[10px] uppercase tracking-widest px-4 items-center gap-1.5 transition-all border focus:ring-2 focus:ring-purple-500 focus:outline-none",
+                "hidden md:flex h-7 rounded-lg font-semibold text-xs px-3 items-center gap-1.5 transition-colors cursor-pointer",
                 feedbackModeActive
-                  ? "bg-purple-500 border-purple-400 text-white shadow-lg shadow-purple-900/40 scale-105"
-                  : "bg-purple-600 hover:bg-purple-500 active:scale-95 border-purple-500/30 text-white shadow-lg shadow-purple-900/20"
+                  ? "bg-indigo-500 text-white"
+                  : "bg-zinc-100 hover:bg-white text-zinc-950"
               )}
             >
               {feedbackModeActive
-                ? <><Zap className="w-3.5 h-3.5 animate-pulse" /> Feedback Active</>
-                : <><Plus className="w-3.5 h-3.5" /> Leave Feedback</>
+                ? <><Zap className="w-3.5 h-3.5" strokeWidth={1.5} /> <span>Pinning active</span></>
+                : <><Plus className="w-3.5 h-3.5" strokeWidth={1.5} /> <span>Leave feedback</span></>
               }
             </button>
 
-            {/* ── SECONDARY: Advanced Marker Mode toggle (hidden on mobile) ── */}
-            <div className="flex items-center gap-1.5 rounded-xl px-2.5 py-1 select-none border bg-white/[0.03] border-white/5 max-md:hidden">
-              <button onClick={() => setDeviceViewport('mobile')} className={`p-1 rounded-lg transition-colors ${deviceViewport === 'mobile' ? 'bg-purple-500 text-white' : 'text-white/40 hover:text-white'}`} title="Mobile (375px)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg></button>
-              <button onClick={() => setDeviceViewport('tablet')} className={`p-1 rounded-lg transition-colors ${deviceViewport === 'tablet' ? 'bg-purple-500 text-white' : 'text-white/40 hover:text-white'}`} title="Tablet (768px)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg></button>
-              <button onClick={() => setDeviceViewport('desktop')} className={`p-1 rounded-lg transition-colors ${deviceViewport === 'desktop' ? 'bg-purple-500 text-white' : 'text-white/40 hover:text-white'}`} title="Desktop (100%)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg></button>
+            {/* ── Device Viewport Switcher ── */}
+            <div className="flex items-center gap-0.5 rounded-lg p-0.5 select-none border bg-white/[0.03] border-white/[0.08] max-md:hidden">
+              <button onClick={() => setDeviceViewport('mobile')} className={`p-1 rounded-md transition-colors cursor-pointer ${deviceViewport === 'mobile' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`} title="Mobile (375px)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg></button>
+              <button onClick={() => setDeviceViewport('tablet')} className={`p-1 rounded-md transition-colors cursor-pointer ${deviceViewport === 'tablet' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`} title="Tablet (768px)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg></button>
+              <button onClick={() => setDeviceViewport('desktop')} className={`p-1 rounded-md transition-colors cursor-pointer ${deviceViewport === 'desktop' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`} title="Desktop (100%)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg></button>
             </div>
-            <div className="flex items-center gap-2 bg-white/[0.03] border border-white/5 px-3 py-1 rounded-xl max-md:hidden">
-              <label htmlFor="marker-mode-switch" className="text-[9px] font-black text-white/40 uppercase tracking-widest cursor-pointer select-none">
+            <div className="flex items-center gap-2 bg-white/[0.03] border border-white/[0.08] px-2.5 h-7 rounded-lg max-md:hidden">
+              <label htmlFor="marker-mode-switch" className="text-[11px] font-medium text-zinc-400 cursor-pointer select-none">
                 Alt+Click
               </label>
               <button
@@ -2757,7 +2944,7 @@ export function AuditSurface({
                 navigate the parent frame to the current page URL. */}
             {proxyUrl ? (
               <iframe
-                ref={iframeRef}
+                ref={handleIframeRef}
                 src={proxyUrl}
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
                 allow="accelerometer; autoplay; xr-spatial-tracking; clipboard-read; clipboard-write"
@@ -2937,8 +3124,9 @@ export function AuditSurface({
             orderedMarkerIds={[...orderedMarkerIds, ...(draftMarker ? ['__draft_pin__'] : [])]}
             currentUrl={currentUrl}
             scrollPos={scrollPos}
-            iframeNode={iframeRef.current}
+            iframeNode={iframeElement || iframeRef.current}
             selectedMarkerId={selectedMarkerId || (draftMarker ? '__draft_pin__' : null)}
+            resolvedPositions={resolvedPositions}
             actor={actor}
             onSelectPin={(id) => {
               if (id === '__draft_pin__') return
@@ -3182,16 +3370,13 @@ export function AuditSurface({
 
           {/* ── Shortcut hint ───────────────────────────────────────────── */}
           {!manualPlacementMode && !feedbackModeActive && (
-            <div className="absolute bottom-5 left-5 bg-[#0f0f16]/90 border border-purple-500/20 text-white px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-3 z-30 select-none animate-fade-in">
+            <div className="hidden xl:flex absolute bottom-5 left-5 bg-[#111115]/90 border border-white/[0.08] text-zinc-200 px-3 py-2 rounded-xl shadow-lg items-center gap-2.5 z-30 select-none backdrop-blur-md">
               <div className="flex items-center gap-1">
-                <kbd className="w-6 h-6 rounded-md bg-white/10 border border-white/10 flex items-center justify-center text-purple-300 text-[9px] font-black">Alt</kbd>
-                <span className="text-white/30 text-[9px]">+</span>
-                <kbd className="px-2 h-6 rounded-md bg-white/10 border border-white/10 flex items-center justify-center text-white/60 text-[9px] font-black">click</kbd>
+                <kbd className="px-1.5 h-5 rounded bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 text-[10px] font-mono">Alt</kbd>
+                <span className="text-zinc-500 text-[10px]">+</span>
+                <kbd className="px-1.5 h-5 rounded bg-white/[0.06] border border-white/[0.08] flex items-center justify-center text-zinc-300 text-[10px] font-mono">Click</kbd>
               </div>
-              <div className="text-[10px]">
-                <span className="font-black uppercase tracking-wider block text-white/80">Quick feedback shortcut</span>
-                <span className="text-white/35 font-bold uppercase tracking-widest text-[9px]">or click "Leave Feedback" above</span>
-              </div>
+              <span className="text-[11px] font-medium text-zinc-400">Pin feedback</span>
             </div>
           )}
 
@@ -3335,7 +3520,8 @@ export function AuditSurface({
       )}
 
       {/* ── Movable & Closable Feedback Item Modal / Drawer (Bottom sheet on mobile) ── */}
-      <AnimatePresence>
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
         {isDrawerOpen && isMobileDevice && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -3573,13 +3759,12 @@ export function AuditSurface({
                               }}
                             />
                           ) : (
-                            <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-white/10">
+                            <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 max-h-[240px] overflow-y-auto bg-black/30">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={annotatedScreenshotUrl || screenshotUrl}
                                 alt="Page snapshot at capture time"
-                                className="w-full object-cover"
-                                style={{ maxHeight: isMobileDevice ? 150 : 240 }}
+                                className="w-full h-auto block"
                                 onError={() => setImgErrorId(activeMarker?.id || 'current')}
                               />
                             </div>
@@ -3757,6 +3942,48 @@ export function AuditSurface({
               </div>
             )}
 
+            {/* ── AI Copilot Benchmark Inspiration Card ── */}
+            {(() => {
+              const rectJson = (activeMarker as any)?.element_rect_json
+              const bName = (activeMarker as any)?.benchmark_name || rectJson?.benchmark_name || rectJson?.metadata?.benchmark_name
+              const bUrl = (activeMarker as any)?.benchmark_url || rectJson?.benchmark_url || rectJson?.metadata?.benchmark_url
+              const bDirective = (activeMarker as any)?.developer_directive || rectJson?.developer_directive || rectJson?.metadata?.developer_directive
+              if (!bName && !bDirective) return null
+
+              return (
+                <div className="p-3.5 rounded-xl sm:rounded-2xl bg-violet-950/20 border border-violet-500/25 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-violet-400 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-violet-400 animate-pulse" />
+                      Benchmark Inspiration
+                    </span>
+                    {bUrl && (
+                      <a
+                        href={bUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[10px] font-medium text-violet-300 hover:text-white underline underline-offset-2 transition-colors"
+                      >
+                        <span>View Benchmark</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    )}
+                  </div>
+                  {bName && (
+                    <p className="text-xs font-bold text-white/95">
+                      {bName}
+                    </p>
+                  )}
+                  {bDirective && (
+                    <div className="text-[10px] text-white/70 font-mono bg-black/40 p-2.5 rounded-xl border border-white/5 space-y-0.5">
+                      <span className="text-violet-400 font-bold block uppercase text-[8.5px]">Developer Directive:</span>
+                      <p className="leading-relaxed">{bDirective}</p>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+
             {/* ── Coordinates & Diagnostics (collapsible on mobile, open on desktop) ── */}
             {captureCtx && (
               <details className="bg-slate-50 border border-slate-200 dark:bg-white/[0.02] dark:border-white/[0.04] rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 group">
@@ -3901,7 +4128,9 @@ export function AuditSurface({
       </form>
       </motion.div>
       )}
-      </AnimatePresence>
+      </AnimatePresence>,
+        document.body
+      )}
 
       <SupportDiagnosticsPanel
         sessionId={sessionId}
@@ -4007,14 +4236,14 @@ export function AuditSurface({
         iframeRef={iframeRef}
         sessionId={sessionId}
         projectId={projectId}
+        currentUrl={currentUrl}
         reviewerId={reviewerIdentity?.id}
         onPinCreated={(marker) => {
           onMarkerCreated?.(marker)
         }}
+        activeMarker={selectedMarkerId ? markersById[selectedMarkerId] : null}
+        onClearActiveMarker={() => selectMarker(null)}
       />
-
-      <OnboardingTour />
-      <OnboardingChecklist />
     </div>
   )
 }

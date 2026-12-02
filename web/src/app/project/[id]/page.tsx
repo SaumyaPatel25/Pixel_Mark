@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, ArrowLeft, Share2, PanelRightClose, PanelRightOpen, AlertCircle, BarChart3, Sparkles, ChevronDown, ExternalLink, MapPin, Eye, Zap, Play, Compass, Minimize2, Maximize2 } from 'lucide-react'
 import { useScreenshotStore } from '@/store/screenshotStore'
@@ -665,12 +666,11 @@ function ProjectPageContent() {
             <>
               {/* Status Indicator */}
               <div className={cn(
-                "absolute bottom-6 left-6 z-30 px-4 py-2 rounded-2xl backdrop-blur-2xl border transition-all flex items-center gap-3",
-                connected ? "bg-green-500/10 border-green-500/20" : "bg-rose-500/10 border-rose-500/20"
+                "hidden xl:flex absolute bottom-16 left-5 z-30 px-3 py-1.5 rounded-xl backdrop-blur-md border transition-colors items-center gap-2 bg-[#111115]/90 border-white/[0.08]"
               )}>
-                <div className={cn("w-2 h-2 rounded-full", connected ? "bg-green-500 animate-pulse" : "bg-rose-500")} />
-                <span className={cn("text-[8px] font-black uppercase tracking-widest", connected ? "text-green-400" : "text-rose-400")}>
-                  {connected ? 'Substrate Synced' : 'Sync Severed'}
+                <div className={cn("w-1.5 h-1.5 rounded-full", connected ? "bg-emerald-400" : "bg-rose-400")} />
+                <span className={cn("text-[11px] font-medium", connected ? "text-zinc-300" : "text-rose-300")}>
+                  {connected ? 'Live sync' : 'Disconnected'}
                 </span>
               </div>
 
@@ -718,40 +718,14 @@ function ProjectPageContent() {
                         </Button>
                      </div>
               ) : (
-                    <div className={cn(
-                      "w-full h-full bg-pm-bg flex flex-col overflow-hidden transition-all duration-300",
-                      isHeaderCollapsed ? "p-0" : "p-0 md:p-2"
-                    )}>
-                      {/* Premium Device Frame Mockup Header (Desktop only: hidden on mobile to maximize canvas space) */}
-                      <div className={cn(
-                        "rounded-t-xl bg-pm-surface-2 border-t border-x border-pm-border hidden md:flex items-center justify-between px-4 flex-shrink-0 relative shadow-sm transition-all duration-300",
-                        isHeaderCollapsed ? "h-0 overflow-hidden border-t-0 py-0 opacity-0" : "h-7.5"
-                      )}>
-                        <div className="flex items-center gap-1">
-                          <div className="w-2 h-2 rounded-full bg-pm-muted/40" />
-                          <div className="w-2 h-2 rounded-full bg-pm-muted/40" />
-                          <div className="w-2 h-2 rounded-full bg-pm-muted/40" />
-                        </div>
-                        <div className="absolute left-1/2 -translate-x-1/2 text-[9px] font-mono text-pm-muted uppercase tracking-widest bg-pm-surface px-4 py-0.5 rounded-md border border-pm-border max-w-[200px] sm:max-w-xs md:max-w-md truncate text-center transition-all">
-                          {currentProject?.url || "Audit Canvas Substrate"}
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[8px] font-black uppercase tracking-wider text-pm-muted font-mono">
-                          <span className="w-1 h-1 rounded-full bg-pm-accent animate-pulse" />
-                          Review Active
-                        </div>
-                      </div>
-                      
-                      <div className={cn(
-                        "flex-1 relative bg-pm-surface-2 transition-all duration-300",
-                        isHeaderCollapsed 
-                          ? "border-none rounded-none shadow-none" 
-                          : "border-b border-x border-pm-border rounded-none md:rounded-b-xl overflow-hidden shadow-md"
-                      )}>
+                    <div className="w-full h-full bg-black flex flex-col overflow-hidden">
+                      <div className="flex-1 relative bg-black overflow-hidden">
                         {sessionId ? (
                           <AuditSurface
                             sessionId={sessionId}
                             projectId={id}
                             initialUrl={currentProject?.url}
+                            initialMarkerId={queryMarkerId}
                             shouldConnectSocket={false}
                             isHeaderCollapsed={isHeaderCollapsed}
                             onHeaderCollapsedChange={setIsHeaderCollapsed}
@@ -786,7 +760,8 @@ function ProjectPageContent() {
         </AnimatePresence>
 
         {/* Comments Drawer (Bottom sheet on mobile, Movable & Closable floating menu on desktop) */}
-        <AnimatePresence>
+        {hasMounted && createPortal(
+          <AnimatePresence>
             {view !== 'details' && isCommandCenterOpen && (
                 <motion.div
                     id="command-center-drawer"
@@ -799,7 +774,7 @@ function ProjectPageContent() {
                     exit={{ opacity: 0, y: 20 }}
                     transition={{ type: 'spring', damping: 25, stiffness: 220 }}
                     className={cn(
-                      "bg-pm-surface/95 backdrop-blur-xl shadow-2xl flex flex-col flex-shrink-0 border border-pm-border overflow-hidden select-none z-[9990]",
+                      "bg-pm-surface/95 backdrop-blur-xl shadow-2xl flex flex-col flex-shrink-0 border border-pm-border overflow-hidden select-none z-[9995]",
                       // Mobile: bottom sheet (65dvh max), Desktop: floating panel
                       "fixed inset-x-0 bottom-0 w-full h-[65dvh] max-h-[70dvh] rounded-t-3xl border-t border-pm-border md:inset-auto md:top-16 md:right-4 sm:md:right-6 md:w-[400px] md:h-[calc(100vh-5.5rem)] md:max-h-[820px] md:rounded-3xl"
                     )}
@@ -811,7 +786,9 @@ function ProjectPageContent() {
                     <FeedbackFeed sessionId={sessionId} />
                 </motion.div>
             )}
-        </AnimatePresence>
+          </AnimatePresence>,
+          document.body
+        )}
       </main>
 
       <AnimatePresence>

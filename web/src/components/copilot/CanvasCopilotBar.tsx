@@ -15,7 +15,9 @@ import {
   Redo2,
   Lightbulb,
   Image as ImageIcon,
+  RefreshCw,
 } from 'lucide-react'
+import { FocusReticleIcon } from './FocusReticleIcon'
 import {
   CopilotResolution,
   ElementCropResult,
@@ -24,6 +26,7 @@ import {
   SiteAnalysisResult,
   MutationHistoryItem,
   ActiveInspiration,
+  FocusedElement,
 } from './CopilotTypes'
 import { CopilotConfirmationModal } from './CopilotConfirmationModal'
 import { CopilotSuggestionsModal } from './CopilotSuggestionsModal'
@@ -36,18 +39,24 @@ interface CanvasCopilotBarProps {
   iframeRef: React.RefObject<HTMLIFrameElement | null>
   sessionId: string
   projectId?: string
+  currentUrl?: string
   reviewerId?: string | null
   onPinCreated?: (marker: any) => void
   className?: string
+  activeMarker?: any
+  onClearActiveMarker?: () => void
 }
 
 export function CanvasCopilotBar({
   iframeRef,
   sessionId,
   projectId,
+  currentUrl,
   reviewerId,
   onPinCreated,
   className,
+  activeMarker,
+  onClearActiveMarker,
 }: CanvasCopilotBarProps) {
   const [prompt, setPrompt] = useState('')
   const [status, setStatus] = useState<CopilotStatus>('idle')
@@ -64,9 +73,34 @@ export function CanvasCopilotBar({
   const [confirmError, setConfirmError] = useState<string | null>(null)
 
   // Site Analysis State
-  const [siteAnalysisStatus, setSiteAnalysisStatus] = useState<'idle' | 'analyzing' | 'ready'>('idle')
+  const [siteAnalysisStatus, setSiteAnalysisStatus] = useState<'idle' | 'analyzing' | 'ready' | 'error'>('idle')
   const [siteAnalysis, setSiteAnalysis] = useState<SiteAnalysisResult | null>(null)
-  const siteAnalysisStatusRef = useRef<'idle' | 'analyzing' | 'ready'>('idle')
+  const [siteAnalysisError, setSiteAnalysisError] = useState<string | null>(null)
+  const siteAnalysisStatusRef = useRef<'idle' | 'analyzing' | 'ready' | 'error'>('idle')
+  const fullSiteAnalysisRef = useRef<SiteAnalysisResult | null>(null)
+  const analysisRequestIdRef = useRef<number>(0)
+
+  // Focused Element & Gemini Circle-to-Inspect State
+  const [isCircleModeActive, setIsCircleModeActive] = useState(false)
+  const [focusedElement, setFocusedElement] = useState<FocusedElement | null>(null)
+  const [isDrawingCircle, setIsDrawingCircle] = useState(false)
+  const [circlePoints, setCirclePoints] = useState<{ x: number; y: number }[]>([])
+  const [circleHighlightRect, setCircleHighlightRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null)
+  const siteFingerprintRef = useRef<any>(null)
+  const circlePointResolverRef = useRef<((element: any) => void) | null>(null)
+
+  // Sync activeMarker prop to focusedElement if available
+  useEffect(() => {
+    if (activeMarker && activeMarker.target_selector) {
+      setFocusedElement({
+        selector: activeMarker.target_selector,
+        tag: activeMarker.element_rect_json?.tagName || 'ELEMENT',
+        text: activeMarker.dom_text_excerpt || activeMarker.title || '',
+        source: 'pin',
+        rect: activeMarker.element_rect_json || null,
+      })
+    }
+  }, [activeMarker?.id])
 
   // Modals state
   const [isSuggestionsModalOpen, setIsSuggestionsModalOpen] = useState(false)
@@ -254,7 +288,81 @@ export function CanvasCopilotBar({
     }
   }, [iframeRef])
 
+  const runSiteAnalysis = useCallback(
+    async (fp: any, focused?: FocusedElement | null, openModalOnReady = false) => {
+      const reqId = ++analysisRequestIdRef.current
+      setSiteAnalysisStatus('analyzing')
+      siteAnalysisStatusRef.current = 'analyzing'
+      setSiteAnalysisError(null)
+
+      const safetyTimer = setTimeout(() => {
+        if (analysisRequestIdRef.current === reqId && siteAnalysisStatusRef.current === 'analyzing') {
+          setSiteAnalysisStatus('error')
+          siteAnalysisStatusRef.current = 'error'
+          setSiteAnalysisError('Site analysis timed out. Click Retry.')
+        }
+      }, 18000)
+
+      try {
+        const result: any = await api.copilot.analyzeSite({
+          title: fp?.title || '',
+          description: fp?.description || '',
+          hero_summary: fp?.hero_summary || '',
+          nav_items: fp?.nav_items || [],
+          headings: fp?.headings || [],
+          dominant_colors: fp?.dominant_colors || fp?.colors || [],
+          cta_buttons: fp?.cta_buttons || fp?.ctas || [],
+          observed_apis: fp?.observed_apis || [],
+          focused_element: focused
+            ? {
+                selector: focused.selector,
+                tag: focused.tag,
+                text: focused.text,
+                rect: focused.rect,
+                source: focused.source || 'circle',
+              }
+            : undefined,
+        })
+        clearTimeout(safetyTimer)
+        if (analysisRequestIdRef.current !== reqId) return
+
+        if (result && Array.isArray(result.top_3_suggestions) && result.top_3_suggestions.length > 0) {
+          const finalResult: SiteAnalysisResult = focused
+            ? { ...result, focusContext: focused }
+            : result
+          if (!focused) {
+            fullSiteAnalysisRef.current = finalResult
+          }
+          setSiteAnalysis(finalResult)
+          setSiteAnalysisStatus('ready')
+          siteAnalysisStatusRef.current = 'ready'
+          setSiteAnalysisError(null)
+          if (openModalOnReady) {
+            setIsSuggestionsModalOpen(true)
+          }
+        } else {
+          setSiteAnalysisStatus('error')
+          siteAnalysisStatusRef.current = 'error'
+          setSiteAnalysisError('No suggestions returned.')
+        }
+      } catch (err: any) {
+        clearTimeout(safetyTimer)
+        if (analysisRequestIdRef.current !== reqId) return
+        console.warn('[STAGE Copilot] Site context analysis error:', err)
+        setSiteAnalysisStatus('error')
+        siteAnalysisStatusRef.current = 'error'
+        setSiteAnalysisError(err?.message || 'Analysis failed. Click Retry.')
+      }
+    },
+    []
+  )
+
   useEffect(() => {
+    fullSiteAnalysisRef.current = null
+    setSiteAnalysis(null)
+    setSiteAnalysisError(null)
+    setSiteAnalysisStatus('idle')
+    siteAnalysisStatusRef.current = 'idle'
     requestFingerprint()
     const t1 = setTimeout(requestFingerprint, 800)
     const t2 = setTimeout(requestFingerprint, 2500)
@@ -262,7 +370,7 @@ export function CanvasCopilotBar({
       clearTimeout(t1)
       clearTimeout(t2)
     }
-  }, [requestFingerprint])
+  }, [requestFingerprint, currentUrl])
 
   // ─── Listen for messages from iframe ───────────────────────────────────────
   useEffect(() => {
@@ -292,39 +400,22 @@ export function CanvasCopilotBar({
 
       // Handle Site Fingerprint response & trigger background analysis
       if (data.type === 'STAGE_SITE_FINGERPRINT_RESULT') {
+        siteFingerprintRef.current = data
         if (
           siteAnalysisStatusRef.current === 'ready' ||
           siteAnalysisStatusRef.current === 'analyzing'
         ) {
           return
         }
+        runSiteAnalysis(data)
+      }
 
-        setSiteAnalysisStatus('analyzing')
-        siteAnalysisStatusRef.current = 'analyzing'
-
-        api.copilot
-          .analyzeSite({
-            title: data.title || '',
-            description: data.description || '',
-            headings: data.headings || [],
-            dominant_colors: data.dominant_colors || data.colors || [],
-            cta_buttons: data.cta_buttons || data.ctas || [],
-          })
-          .then((result: any) => {
-            if (result && result.business_category) {
-              setSiteAnalysis(result)
-              setSiteAnalysisStatus('ready')
-              siteAnalysisStatusRef.current = 'ready'
-            } else {
-              setSiteAnalysisStatus('idle')
-              siteAnalysisStatusRef.current = 'idle'
-            }
-          })
-          .catch((err) => {
-            console.warn('[STAGE Copilot] Site context analysis error:', err)
-            setSiteAnalysisStatus('idle')
-            siteAnalysisStatusRef.current = 'idle'
-          })
+      // Handle element inspection result from stage-agent
+      if (data.type === 'STAGE_ELEMENT_AT_POINT_RESULT') {
+        if (circlePointResolverRef.current) {
+          circlePointResolverRef.current(data.element)
+          circlePointResolverRef.current = null
+        }
       }
     }
 
@@ -408,6 +499,191 @@ export function CanvasCopilotBar({
     }
   }, [])
 
+  // ─── Focused Analysis Trigger ────────────────────────────────────────────
+  const triggerFocusedAnalysis = useCallback(
+    async (focused: FocusedElement) => {
+      await runSiteAnalysis(siteFingerprintRef.current || {}, focused, true)
+    },
+    [runSiteAnalysis]
+  )
+
+  // ─── Gemini-style Circle & Inspect Pointer Handlers ───────────────────────
+  const handleCirclePointerDown = (e: React.PointerEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    } catch (_) {}
+    setIsDrawingCircle(true)
+    setCirclePoints([{ x: e.clientX, y: e.clientY }])
+  }
+
+  const handleCirclePointerMove = (e: React.PointerEvent) => {
+    if (!isDrawingCircle) return
+    e.preventDefault()
+    e.stopPropagation()
+    setCirclePoints((prev) => [...prev, { x: e.clientX, y: e.clientY }])
+  }
+
+  const handleCirclePointerUp = (e: React.PointerEvent) => {
+    if (!isDrawingCircle) return
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDrawingCircle(false)
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId)
+    } catch (_) {}
+
+    const pts = circlePoints.length > 0 ? circlePoints : [{ x: e.clientX, y: e.clientY }]
+    let cx = e.clientX
+    let cy = e.clientY
+    if (pts.length > 2) {
+      const minX = Math.min(...pts.map((p) => p.x))
+      const maxX = Math.max(...pts.map((p) => p.x))
+      const minY = Math.min(...pts.map((p) => p.y))
+      const maxY = Math.max(...pts.map((p) => p.y))
+      cx = (minX + maxX) / 2
+      cy = (minY + maxY) / 2
+    }
+
+    const iframe = iframeRef.current
+    if (iframe) {
+      const iframeRect = iframe.getBoundingClientRect()
+      const rawX = cx - iframeRect.left
+      const rawY = cy - iframeRect.top
+      const iframeX = Math.max(10, Math.min(Math.round(rawX), (iframeRect.width || 1280) - 10))
+      const iframeY = Math.max(10, Math.min(Math.round(rawY), (iframeRect.height || 800) - 10))
+
+      console.log('[STAGE Copilot] Circle inspect point:', { cx, cy, iframeX, iframeY })
+
+      let targetEl: Element | null = null
+      try {
+        const doc = iframe.contentDocument || iframe.contentWindow?.document
+        if (doc) {
+          targetEl = doc.elementFromPoint(iframeX, iframeY)
+          if (
+            targetEl &&
+            targetEl.tagName === 'SPAN' &&
+            targetEl.parentElement &&
+            ['BUTTON', 'A', 'H1', 'H2', 'H3', 'H4', 'NAV'].includes(targetEl.parentElement.tagName)
+          ) {
+            targetEl = targetEl.parentElement
+          }
+        }
+      } catch (_) {}
+
+      if (targetEl) {
+        let selector = targetEl.id ? `#${targetEl.id}` : ''
+        if (!selector) {
+          const tag = targetEl.tagName.toLowerCase()
+          const classList = Array.from(targetEl.classList).filter(
+            (c) => c && !c.includes(':') && !c.includes('/') && !c.startsWith('stage-')
+          )
+          if (classList.length > 0) {
+            selector = `${tag}.${classList.slice(0, 2).join('.')}`
+          } else if (targetEl.parentElement && targetEl.parentElement.tagName !== 'BODY') {
+            const pTag = targetEl.parentElement.tagName.toLowerCase()
+            selector = `${pTag} > ${tag}`
+          } else {
+            selector = tag
+          }
+        }
+
+        const rect = targetEl.getBoundingClientRect()
+        const text = (targetEl.textContent || '').trim().slice(0, 100)
+        const newFocused: FocusedElement = {
+          selector,
+          tag: targetEl.tagName,
+          text,
+          source: 'circle',
+          rect: {
+            top: rect.top,
+            left: rect.left,
+            width: rect.width,
+            height: rect.height,
+            scroll_x: iframe.contentWindow?.scrollX || 0,
+            scroll_y: iframe.contentWindow?.scrollY || 0,
+          },
+        }
+
+        console.log('[STAGE Copilot] Resolved element directly from document:', newFocused)
+        setFocusedElement(newFocused)
+        setCircleHighlightRect({
+          top: iframeRect.top + rect.top,
+          left: iframeRect.left + rect.left,
+          width: rect.width,
+          height: rect.height,
+        })
+        setTimeout(() => setCircleHighlightRect(null), 2500)
+        setIsCircleModeActive(false)
+        setCirclePoints([])
+        triggerFocusedAnalysis(newFocused)
+        return
+      }
+
+      // If cross-origin or direct access failed, use postMessage to stage-agent
+      if (iframe.contentWindow) {
+        const reqId = `circle_inspect_${Date.now()}`
+        circlePointResolverRef.current = (resolvedElement: any) => {
+          if (resolvedElement && resolvedElement.selector) {
+            console.log('[STAGE Copilot] Resolved element via postMessage:', resolvedElement)
+            const newFocused: FocusedElement = {
+              selector: resolvedElement.selector,
+              tag: resolvedElement.tag,
+              text: resolvedElement.text,
+              source: 'circle',
+              rect: resolvedElement.rect,
+            }
+            setFocusedElement(newFocused)
+            if (resolvedElement.rect) {
+              setCircleHighlightRect({
+                top: iframeRect.top + resolvedElement.rect.top,
+                left: iframeRect.left + resolvedElement.rect.left,
+                width: resolvedElement.rect.width,
+                height: resolvedElement.rect.height,
+              })
+              setTimeout(() => setCircleHighlightRect(null), 2500)
+            }
+            triggerFocusedAnalysis(newFocused)
+          }
+        }
+
+        iframe.contentWindow.postMessage(
+          {
+            type: 'STAGE_GET_ELEMENT_AT_POINT',
+            requestId: reqId,
+            clientX: iframeX,
+            clientY: iframeY,
+          },
+          '*'
+        )
+
+        // Fallback safety timeout: if stage-agent didn't resolve within 2.5s, use site fingerprint
+        setTimeout(() => {
+          if (circlePointResolverRef.current) {
+            console.warn('[STAGE Copilot] Circle inspect timeout, falling back to top component')
+            circlePointResolverRef.current = null
+            const fp = siteFingerprintRef.current || {}
+            const fallbackEl = (fp.cta_buttons && fp.cta_buttons[0]) || (fp.headings && fp.headings[0])
+            if (fallbackEl && fallbackEl.selector) {
+              const fallbackFocused: FocusedElement = {
+                selector: fallbackEl.selector,
+                tag: fallbackEl.tag || 'ELEMENT',
+                text: fallbackEl.text || '',
+                source: 'circle',
+              }
+              setFocusedElement(fallbackFocused)
+              triggerFocusedAnalysis(fallbackFocused)
+            }
+          }
+        }, 2500)
+      }
+    }
+
+    setIsCircleModeActive(false)
+    setCirclePoints([])
+  }
+
   // ─── Main Submit & Handshake Flow ─────────────────────────────────────────
   const handleSubmit = useCallback(
     async (e?: React.FormEvent) => {
@@ -415,11 +691,10 @@ export function CanvasCopilotBar({
       const trimmedPrompt = prompt.trim()
       if (!trimmedPrompt) return
 
-      // Guard: If site is still being analyzed in the background
+      // If site analysis is still running in background, allow user prompt to proceed
       if (siteAnalysisStatus === 'analyzing') {
-        setErrorMessage('✨ Analyzing site with AI in background... Please wait a moment.')
-        setTimeout(() => setErrorMessage(null), 4000)
-        return
+        setSiteAnalysisStatus('idle')
+        siteAnalysisStatusRef.current = 'idle'
       }
 
       const iframe = iframeRef.current
@@ -440,10 +715,14 @@ export function CanvasCopilotBar({
       }
 
       try {
-        // Prepend inspiration prompt if active
-        const effectivePrompt = activeInspo?.prompt
+        // Prepend inspiration prompt if active, and include focused element context if selected
+        let effectivePrompt = activeInspo?.prompt
           ? `[Inspiration: ${activeInspo.prompt}] ${trimmedPrompt}`
           : trimmedPrompt
+
+        if (focusedElement && focusedElement.selector) {
+          effectivePrompt = `[Focus on <${focusedElement.tag || 'element'}> ${focusedElement.selector}: "${focusedElement.text || ''}"] ${effectivePrompt}`
+        }
 
         // Step a: Request micro-DOM from iframe
         setStatus('extracting')
@@ -471,8 +750,9 @@ export function CanvasCopilotBar({
         setStatus('analyzing')
         setStatusMessage('Locating element & applying preview...')
 
-        const resolution: CopilotResolution = await request('/api/copilot/parse', {
+        const parsePromise = request('/api/copilot/parse', {
           method: 'POST',
+          headers: reviewerId ? { 'x-reviewer-id': reviewerId } : undefined,
           body: JSON.stringify({
             prompt: effectivePrompt,
             micro_dom: candidates,
@@ -483,7 +763,13 @@ export function CanvasCopilotBar({
             session_id: sessionId,
             inspo_image_url: activeInspo?.imageUrl || null,
           }),
+        }) as Promise<CopilotResolution>
+
+        const parseTimeout = new Promise<never>((_, reject) => {
+          setTimeout(() => reject(new Error('AI response timed out. Please try again.')), 45000)
         })
+
+        const resolution: CopilotResolution = await Promise.race([parsePromise, parseTimeout])
 
         if (!resolution || !resolution.selector) {
           throw new Error('AI was unable to locate a target element matching your request.')
@@ -564,6 +850,28 @@ export function CanvasCopilotBar({
     setConfirmError(null)
 
     try {
+      let rect = pendingCrop?.rect || (pendingCrop as any)?.cropRect || pendingResolution.rect || null
+      if (!rect && iframeRef.current?.contentDocument && pendingResolution.selector) {
+        try {
+          const el = iframeRef.current.contentDocument.querySelector(pendingResolution.selector) as HTMLElement | null
+          if (el) {
+            const b = el.getBoundingClientRect()
+            const scrollX = iframeRef.current.contentWindow?.scrollX || 0
+            const scrollY = iframeRef.current.contentWindow?.scrollY || 0
+            rect = {
+              left: Math.round(b.left + scrollX),
+              top: Math.round(b.top + scrollY),
+              width: Math.round(b.width),
+              height: Math.round(b.height),
+              viewport_width: iframeRef.current.contentWindow?.innerWidth || 1280,
+              viewport_height: iframeRef.current.contentWindow?.innerHeight || 800,
+              scroll_x: scrollX,
+              scroll_y: scrollY,
+            }
+          }
+        } catch (_) {}
+      }
+
       const confirmPayload = {
         session_id: sessionId,
         selector: pendingResolution.selector,
@@ -574,7 +882,15 @@ export function CanvasCopilotBar({
         text_mutation: pendingResolution.text_mutation || null,
         client_summary: pendingResolution.client_summary || 'AI Visual Mutation',
         developer_explanation: pendingResolution.developer_explanation || '',
-        rect: pendingCrop?.rect || null,
+        developer_directive: pendingResolution.developer_directive || pendingResolution.developer_explanation || '',
+        benchmark_name: pendingResolution.benchmark_name || null,
+        benchmark_url: pendingResolution.benchmark_url || null,
+        benchmark_pattern: pendingResolution.benchmark_pattern || null,
+        developer_code_spec: pendingResolution.developer_code_spec || pendingResolution.css_rules || null,
+        rect,
+        page_url: currentUrl || null,
+        offset_x_ratio: 0.5,
+        offset_y_ratio: 0.5,
       }
 
       const confirmedPin = await request('/api/copilot/confirm-pin', {
@@ -599,7 +915,7 @@ export function CanvasCopilotBar({
     } finally {
       setIsConfirming(false)
     }
-  }, [pendingResolution, pendingCrop, activeInspo, sessionId, reviewerId, onPinCreated])
+  }, [pendingResolution, pendingCrop, activeInspo, sessionId, reviewerId, onPinCreated, currentUrl])
 
   // ─── Modal Cancel / Dismiss Handler ───────────────────────────────────────
   const handleModalCancel = useCallback(() => {
@@ -653,20 +969,86 @@ export function CanvasCopilotBar({
 
   const handleSuggestionConfirmPin = useCallback(
     async (suggestion: SiteSuggestion) => {
+      let rect: any = null
+      let imageBase64: string | null = null
+
+      const iframe = iframeRef.current
+      if (iframe?.contentWindow && suggestion.selector) {
+        try {
+          const cropPromise = new Promise<ElementCropResult>((resolve) => {
+            cropResolverRef.current = resolve
+            iframe.contentWindow?.postMessage(
+              {
+                type: 'STAGE_CAPTURE_ELEMENT_CROP',
+                selector: suggestion.selector,
+              },
+              '*'
+            )
+          })
+
+          const timeoutPromise = new Promise<ElementCropResult>((resolve) => {
+            setTimeout(
+              () =>
+                resolve({
+                  selector: suggestion.selector,
+                  imageBase64: null,
+                  rect: null,
+                }),
+              1500
+            )
+          })
+
+          const cropResult = await Promise.race([cropPromise, timeoutPromise])
+          if (cropResult?.rect) {
+            rect = cropResult.rect
+          }
+          if (cropResult?.imageBase64) {
+            imageBase64 = cropResult.imageBase64
+          }
+        } catch (_) {}
+
+        if (!rect && iframe.contentDocument && suggestion.selector) {
+          try {
+            const el = iframe.contentDocument.querySelector(suggestion.selector) as HTMLElement | null
+            if (el) {
+              const b = el.getBoundingClientRect()
+              const scrollX = iframe.contentWindow?.scrollX || 0
+              const scrollY = iframe.contentWindow?.scrollY || 0
+              rect = {
+                left: Math.round(b.left + scrollX),
+                top: Math.round(b.top + scrollY),
+                width: Math.round(b.width),
+                height: Math.round(b.height),
+                viewport_width: iframe.contentWindow?.innerWidth || 1280,
+                viewport_height: iframe.contentWindow?.innerHeight || 800,
+              }
+            }
+          } catch (_) {}
+        }
+      }
+
       const confirmedPin = await request('/api/copilot/confirm-pin', {
         method: 'POST',
         headers: reviewerId ? { 'x-reviewer-id': reviewerId } : undefined,
         body: JSON.stringify({
           session_id: sessionId,
           selector: suggestion.selector,
-          image_base64: null,
+          image_base64: imageBase64,
           inspo_image_url: activeInspo?.imageUrl || null,
           css_mutations: suggestion.css_mutations || {},
           css_rules: suggestion.css_rules || '',
           text_mutation: null,
           client_summary: suggestion.title,
           developer_explanation: suggestion.description,
-          rect: null,
+          developer_directive: suggestion.developer_directive || suggestion.description,
+          benchmark_name: suggestion.benchmark_name || null,
+          benchmark_url: suggestion.benchmark_url || null,
+          benchmark_pattern: suggestion.benchmark_pattern || null,
+          developer_code_spec: suggestion.developer_code_spec || null,
+          rect,
+          page_url: currentUrl || null,
+          offset_x_ratio: 0.5,
+          offset_y_ratio: 0.5,
         }),
       })
 
@@ -675,7 +1057,7 @@ export function CanvasCopilotBar({
         onPinCreated?.(confirmedPin)
       }
     },
-    [sessionId, reviewerId, activeInspo, onPinCreated]
+    [sessionId, reviewerId, activeInspo, onPinCreated, currentUrl, iframeRef]
   )
 
   const isLoading = status !== 'idle' && status !== 'error'
@@ -689,19 +1071,22 @@ export function CanvasCopilotBar({
         type="button"
         onClick={() => setIsMinimized(false)}
         className={cn(
-          "fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0d0d14]/95 border border-purple-500/40 text-purple-300 shadow-2xl backdrop-blur-xl hover:bg-purple-900/30 transition-all cursor-pointer group active:scale-95",
+          "fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 px-4 py-2 rounded-full bg-[#111115]/95 border border-white/[0.08] hover:border-white/[0.16] text-zinc-200 hover:text-white shadow-2xl backdrop-blur-xl transition-all cursor-pointer group active:scale-95",
           className
         )}
-        title="Open AI Canvas Copilot"
+        title="Open STAGE Copilot"
       >
-        <Sparkles className="w-4 h-4 text-purple-400 group-hover:rotate-12 transition-transform" />
-        <span className="text-xs font-bold tracking-wide">STAGE Copilot</span>
+        <Sparkles className="w-4 h-4 text-zinc-300" strokeWidth={1.5} />
+        <span className="text-xs font-medium tracking-tight">STAGE Copilot</span>
+        <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-800 border border-white/[0.08] text-zinc-400 leading-none">
+          Beta
+        </span>
         {siteAnalysis && (
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30 font-medium">
+          <span className="text-[11px] px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 border border-white/[0.08] font-medium">
             {siteAnalysis.business_category}
           </span>
         )}
-        <Maximize2 className="w-3.5 h-3.5 text-white/40 ml-1" />
+        <Maximize2 className="w-3.5 h-3.5 text-zinc-500 ml-0.5" strokeWidth={1.5} />
       </button>
     )
   }
@@ -710,35 +1095,143 @@ export function CanvasCopilotBar({
     <>
       <div
         className={cn(
-          "fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-2xl transition-all duration-300",
+          "fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-2xl transition-all duration-300",
           className
         )}
       >
-        {/* Subtle Site Analysis DNA Badge Notification */}
-        {siteAnalysisStatus === 'analyzing' && (
-          <div className="mb-2 mx-auto w-fit flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-violet-950/80 border border-violet-500/30 text-violet-200 text-xs shadow-lg backdrop-blur-md animate-pulse">
-            <Sparkles className="w-3.5 h-3.5 text-violet-400 animate-spin" />
-            <span>✨ Analyzing site with AI in background...</span>
+        {/* Top Context Strip: Focused element, Inspo, & Site DNA suggestions */}
+        {(siteAnalysisStatus === 'analyzing' || (siteAnalysisStatus === 'ready' && siteAnalysis) || focusedElement || activeInspo) && (
+          <div className="mb-2 mx-auto w-fit max-w-full flex flex-wrap items-center justify-center gap-1.5">
+            {focusedElement && (
+              <div className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-[#141419]/95 border border-indigo-400/30 text-indigo-200 text-xs shadow-lg backdrop-blur-md">
+                <FocusReticleIcon className="w-3.5 h-3.5 text-indigo-300 flex-shrink-0" />
+                <span className="max-w-[160px] truncate text-[11px] font-mono">
+                  &lt;{focusedElement.tag?.toLowerCase() || 'target'}&gt;
+                  {focusedElement.text ? ` "${focusedElement.text}"` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusedElement(null)
+                    setCircleHighlightRect(null)
+                    if (fullSiteAnalysisRef.current) {
+                      setSiteAnalysis(fullSiteAnalysisRef.current)
+                      setSiteAnalysisStatus('ready')
+                      siteAnalysisStatusRef.current = 'ready'
+                    }
+                    if (activeMarker && onClearActiveMarker) {
+                      onClearActiveMarker()
+                    }
+                  }}
+                  className="text-indigo-300/70 hover:text-white p-0.5 rounded-full hover:bg-white/10 cursor-pointer transition-colors"
+                  title="Clear focus"
+                >
+                  <X className="w-3 h-3" strokeWidth={1.5} />
+                </button>
+              </div>
+            )}
+
+            {activeInspo && (
+              <div className="flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-full bg-[#141419]/95 border border-white/[0.12] text-zinc-200 text-[11px] shadow-lg backdrop-blur-md">
+                <img
+                  src={activeInspo.imageUrl}
+                  alt="Inspo"
+                  className="w-4 h-4 rounded-full object-cover border border-white/20"
+                />
+                <span className="font-medium">Inspo</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveInspo(null)}
+                  className="text-zinc-400 hover:text-white p-0.5 rounded-full hover:bg-white/10 cursor-pointer"
+                  title="Clear inspiration"
+                >
+                  <X className="w-3 h-3" strokeWidth={1.5} />
+                </button>
+              </div>
+            )}
+
+            {siteAnalysisStatus === 'analyzing' && (
+              <div className="flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#141419]/95 border border-white/[0.08] text-zinc-300 text-xs shadow-lg backdrop-blur-md">
+                <Loader2 className="w-3.5 h-3.5 text-zinc-400 animate-spin" strokeWidth={1.5} />
+                <span>
+                  {focusedElement
+                    ? `Analyzing <${focusedElement.tag?.toLowerCase() || 'element'}>`
+                    : 'Analyzing site theme'}
+                </span>
+              </div>
+            )}
+
+            {siteAnalysisStatus === 'ready' && siteAnalysis && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsSuggestionsModalOpen(true)}
+                  className="flex items-center gap-2 px-3 py-1 rounded-full bg-[#141419]/95 border border-white/[0.08] hover:border-white/[0.18] text-zinc-200 hover:text-white text-xs shadow-lg backdrop-blur-md transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60"
+                  title="Click to view theme-matched design suggestions"
+                >
+                  <Lightbulb className="w-3.5 h-3.5 text-zinc-400" strokeWidth={1.5} />
+                  <span className="font-medium max-w-[180px] truncate">
+                    {focusedElement ? 'Focused suggestions' : siteAnalysis.business_category}
+                  </span>
+                  {siteAnalysis.dominant_colors && siteAnalysis.dominant_colors.length > 0 && (
+                    <span className="hidden sm:flex items-center -space-x-1" title="Extracted website theme colors">
+                      {siteAnalysis.dominant_colors.slice(0, 3).map((hex, i) => (
+                        <span
+                          key={`${hex}-${i}`}
+                          className="w-2.5 h-2.5 rounded-full border border-white/25"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </span>
+                  )}
+                  {siteAnalysis.top_3_suggestions && siteAnalysis.top_3_suggestions.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-800 text-zinc-200 font-medium border border-white/[0.08] tabular-nums">
+                      {siteAnalysis.top_3_suggestions.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (siteFingerprintRef.current) {
+                      runSiteAnalysis(siteFingerprintRef.current, focusedElement)
+                    } else {
+                      setSiteAnalysisStatus('idle')
+                      siteAnalysisStatusRef.current = 'idle'
+                      requestFingerprint()
+                    }
+                  }}
+                  className="p-1.5 rounded-full bg-[#141419]/95 border border-white/[0.08] hover:border-white/[0.18] text-zinc-400 hover:text-zinc-100 shadow-lg backdrop-blur-md transition-colors cursor-pointer"
+                  title="Re-analyze page and refresh suggestions"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                </button>
+              </>
+            )}
           </div>
         )}
 
-        {siteAnalysisStatus === 'ready' && siteAnalysis && (
-          <button
-            type="button"
-            onClick={() => setIsSuggestionsModalOpen(true)}
-            className="mb-2 mx-auto w-fit flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#12121f]/90 border border-violet-500/30 hover:border-violet-400 text-violet-300 hover:text-white text-xs shadow-lg backdrop-blur-md transition-all cursor-pointer group hover:bg-violet-950/40"
-            title="Click to view AI Design Suggestions"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-violet-400 group-hover:rotate-12 transition-transform" />
-            <span className="font-semibold">
-              ✨ AI Ready: {siteAnalysis.business_category}
-            </span>
-            {siteAnalysis.top_3_suggestions && siteAnalysis.top_3_suggestions.length > 0 && (
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-violet-500/30 text-violet-200 font-bold border border-violet-400/30">
-                {siteAnalysis.top_3_suggestions.length} suggestions
-              </span>
-            )}
-          </button>
+        {siteAnalysisStatus === 'error' && (
+          <div className="mb-2 mx-auto w-fit flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-950/90 border border-rose-500/30 text-rose-200 text-xs shadow-lg backdrop-blur-md">
+            <AlertCircle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" strokeWidth={1.5} />
+            <span>{siteAnalysisError || 'Site analysis failed'}</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (siteFingerprintRef.current) {
+                  runSiteAnalysis(siteFingerprintRef.current, focusedElement)
+                } else {
+                  setSiteAnalysisStatus('idle')
+                  siteAnalysisStatusRef.current = 'idle'
+                  requestFingerprint()
+                }
+              }}
+              className="px-2 py-0.5 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-rose-100 font-medium text-[11px] flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60"
+            >
+              <RefreshCw className="w-3 h-3" strokeWidth={1.5} />
+              <span>Retry</span>
+            </button>
+          </div>
         )}
 
         {/* Error Notification Bubble */}
@@ -758,67 +1251,55 @@ export function CanvasCopilotBar({
           </div>
         )}
 
-        {/* Floating Pill Container */}
-        <div className="relative flex items-center gap-1.5 sm:gap-2 p-1.5 pl-3 pr-2 rounded-full border border-white/10 bg-[#0d0d14]/90 text-white shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl group hover:border-purple-500/30 transition-all">
-          {/* AI Badge Icon */}
-          <div
-            className="flex-shrink-0 p-1.5 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-400"
-            title="STAGE AI Canvas Copilot"
-          >
-            <Sparkles className={cn("w-4 h-4", isLoading && "animate-spin text-purple-300")} />
-          </div>
-
-          {/* "🖼️ Inspo" Button */}
+        {/* Floating Command Pill */}
+        <div className="relative flex items-center gap-1.5 p-1.5 pl-2.5 pr-2 rounded-2xl border border-white/[0.08] bg-[#111115]/95 text-zinc-100 shadow-2xl backdrop-blur-xl hover:border-white/[0.14] transition-colors">
+          <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-zinc-800 border border-white/[0.08] text-zinc-400 leading-none flex-shrink-0">
+            BETA
+          </span>
+          {/* Inspo Button */}
           <button
             type="button"
             onClick={() => setIsInspoModalOpen(true)}
             disabled={isLoading}
             className={cn(
-              "p-2 rounded-full transition-all cursor-pointer flex-shrink-0 disabled:opacity-40",
+              "p-2 rounded-xl transition-colors cursor-pointer flex-shrink-0 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60",
               activeInspo
-                ? "bg-fuchsia-600/30 text-fuchsia-300 border border-fuchsia-400/40 shadow-sm"
-                : "text-white/50 hover:text-white hover:bg-white/10"
+                ? "bg-zinc-800 text-zinc-100 border border-white/[0.16]"
+                : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
             )}
-            title={activeInspo ? "Inspiration active (click to edit)" : "Attach Visual Inspiration"}
+            title={activeInspo ? "Inspiration active (click to edit)" : "Attach visual inspiration"}
           >
-            <ImageIcon className="w-4 h-4" />
+            <ImageIcon className="w-4 h-4" strokeWidth={1.5} />
           </button>
 
-          {/* "💡 3 Suggestions" Button */}
-          {siteAnalysis && siteAnalysis.top_3_suggestions && siteAnalysis.top_3_suggestions.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setIsSuggestionsModalOpen(true)}
-              disabled={isLoading}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/40 text-violet-300 text-xs font-semibold transition-all cursor-pointer flex-shrink-0 active:scale-95"
-              title="View 3 AI Heuristic Recommendations"
-            >
-              <Lightbulb className="w-3.5 h-3.5 text-violet-400" />
-              <span className="hidden sm:inline">3 Suggestions</span>
-            </button>
-          )}
+          {/* Focus / Magic Circle Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsCircleModeActive((prev) => !prev)
+              setCirclePoints([])
+            }}
+            disabled={isLoading}
+            className={cn(
+              "p-2 rounded-xl transition-colors cursor-pointer flex-shrink-0 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60",
+              isCircleModeActive
+                ? "bg-zinc-100 text-zinc-950"
+                : focusedElement
+                ? "bg-indigo-500/15 text-indigo-300 border border-indigo-400/30"
+                : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
+            )}
+            title={
+              isCircleModeActive
+                ? "Lasso active: Circle or click any element"
+                : focusedElement
+                ? `Focused: ${focusedElement.selector} (click to re-select)`
+                : "Circle to inspect any component"
+            }
+          >
+            <FocusReticleIcon className="w-4 h-4" />
+          </button>
 
-          {/* Active Inspo Thumbnail Badge */}
-          {activeInspo && (
-            <div className="flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-fuchsia-500/20 border border-fuchsia-500/40 text-fuchsia-200 text-[11px] flex-shrink-0">
-              <img
-                src={activeInspo.imageUrl}
-                alt="Inspo"
-                className="w-4 h-4 rounded-full object-cover border border-white/20"
-              />
-              <span className="max-w-[70px] truncate text-[10px] font-medium hidden md:inline">
-                Inspo
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveInspo(null)}
-                className="text-fuchsia-300 hover:text-white p-0.5 rounded-full hover:bg-white/10 cursor-pointer"
-                title="Clear inspiration"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-          )}
+          <div className="h-5 w-px bg-white/[0.08] mx-0.5 flex-shrink-0" />
 
           {/* Input or Loading Status */}
           {isLoading ? (
@@ -836,6 +1317,8 @@ export function CanvasCopilotBar({
                 placeholder={
                   isRecording
                     ? 'Listening to voice...'
+                    : focusedElement
+                    ? `Ask AI to change <${focusedElement.tag?.toLowerCase() || 'element'}> "${(focusedElement.text || focusedElement.selector).slice(0, 24)}..."`
                     : activeInspo
                     ? 'Prompt guided by attached inspiration...'
                     : 'Tell AI what to change or mark...'
@@ -900,18 +1383,18 @@ export function CanvasCopilotBar({
             onClick={() => handleSubmit()}
             disabled={isLoading || !prompt.trim()}
             className={cn(
-              "h-8 px-3.5 rounded-full font-extrabold text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer flex-shrink-0 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed",
+              "h-8 px-3.5 rounded-xl font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer flex-shrink-0 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed",
               prompt.trim() && !isLoading
-                ? "bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-900/40 border border-purple-400/30"
-                : "bg-white/5 text-white/30"
+                ? "bg-zinc-100 hover:bg-white text-zinc-950"
+                : "bg-white/[0.06] text-zinc-500"
             )}
             title="Send request (Enter)"
           >
             {isLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
             ) : (
               <>
-                <Send className="w-3 h-3" />
+                <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
                 <span className="hidden sm:inline">Ask AI</span>
               </>
             )}
@@ -948,6 +1431,7 @@ export function CanvasCopilotBar({
         isOpen={isSuggestionsModalOpen}
         onClose={() => setIsSuggestionsModalOpen(false)}
         suggestions={siteAnalysis?.top_3_suggestions || []}
+        focusContext={siteAnalysis?.focusContext || focusedElement}
         onPreview={handleSuggestionPreview}
         onRevertPreview={handleSuggestionRevertPreview}
         onConfirmPin={handleSuggestionConfirmPin}
@@ -960,6 +1444,69 @@ export function CanvasCopilotBar({
         onSubmitInspo={(inspo) => setActiveInspo(inspo)}
         initialInspo={activeInspo}
       />
+
+      {/* ── Precision Component Lasso Overlay ── */}
+      {isCircleModeActive && (
+        <div
+          className="fixed inset-0 z-[9990] cursor-crosshair select-none bg-black/15"
+          onPointerDown={handleCirclePointerDown}
+          onPointerMove={handleCirclePointerMove}
+          onPointerUp={handleCirclePointerUp}
+        >
+          {/* Instruction Floating Pill */}
+          <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[9992] px-4 py-2 rounded-full bg-[#111115]/95 border border-white/[0.12] shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs text-zinc-100 font-medium animate-in fade-in slide-in-from-top-3">
+            <FocusReticleIcon className="w-4 h-4 text-indigo-300" />
+            <span>Circle or click any element to inspect</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                setIsCircleModeActive(false)
+                setCirclePoints([])
+              }}
+              className="p-1 rounded-full hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer ml-1"
+              title="Cancel (Esc)"
+            >
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+            </button>
+          </div>
+
+          {/* Render precision architectural lasso stroke */}
+          {circlePoints.length > 1 && (
+            <svg className="fixed inset-0 pointer-events-none w-full h-full z-[9991]">
+              <path
+                d={circlePoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')}
+                fill="rgba(129, 140, 248, 0.08)"
+                stroke="#E4E4F7"
+                strokeWidth="2"
+                strokeDasharray="5 4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+        </div>
+      )}
+
+      {/* Render precision element selection frame */}
+      {circleHighlightRect && (
+        <div
+          style={{
+            position: 'fixed',
+            top: circleHighlightRect.top - 4,
+            left: circleHighlightRect.left - 4,
+            width: circleHighlightRect.width + 8,
+            height: circleHighlightRect.height + 8,
+            zIndex: 9985,
+            pointerEvents: 'none',
+          }}
+          className="rounded-lg border border-indigo-400/80 bg-indigo-500/[0.06]"
+        >
+          <span className="absolute -top-2.5 -right-2.5 p-1 rounded-md bg-[#111115] border border-indigo-400/60 text-indigo-300 shadow-sm">
+            <FocusReticleIcon className="w-3 h-3" />
+          </span>
+        </div>
+      )}
     </>
   )
 }

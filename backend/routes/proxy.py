@@ -16,6 +16,8 @@ from typing import Optional, Tuple, Dict, Any, List
 from datetime import datetime
 from proxy.runtime_policy import check_third_party_policy, get_failure_fallback_response
 from proxy.asset_resolver import resolve_asset_url, get_asset_failure_fallback
+from proxy.proxy_rotator import proxy_pool, is_captcha_or_bot_gate
+from proxy.tunnel_registry import is_tunnel_url, parse_tunnel_url, tunnel_registry
 
 router = APIRouter(prefix="/proxy", tags=["proxy"])
 
@@ -92,13 +94,71 @@ def get_active_ip_session(client_host: str) -> Optional[str]:
 
 import asyncio
 
-async def fetch_task(client: httpx.AsyncClient, method: str, url: str, **kwargs) -> httpx.Response:
+async def _single_http_call(client: httpx.AsyncClient, method: str, url: str, **kwargs) -> httpx.Response:
     if method == "POST":
         return await client.post(url, **kwargs)
     elif method == "OPTIONS":
         return await client.options(url, **kwargs)
     else:
         return await client.get(url, **kwargs)
+
+
+async def fetch_task(client: httpx.AsyncClient, method: str, url: str, **kwargs) -> httpx.Response:
+    """
+    Executes an upstream HTTP fetch. When `ROTATING_PROXY_URLS` is configured in `proxy_pool`,
+    rotates proxy IPs across requests and automatically retries once on a fresh proxy IP if
+    an upstream returns 403/429 or a transport error (stopping cleanly on CAPTCHA gates).
+    """
+    if not proxy_pool.has_proxies:
+        return await _single_http_call(client, method, url, **kwargs)
+
+    follow_redirects = bool(getattr(client, "follow_redirects", True))
+    tried: set = set()
+    max_attempts = min(3, max(1, proxy_pool.pool_size))
+    last_exc: Optional[Exception] = None
+    last_resp: Optional[httpx.Response] = None
+
+    for _ in range(max_attempts):
+        proxy_url = proxy_pool.next_proxy(exclude=tried)
+        if not proxy_url:
+            break
+        tried.add(proxy_url)
+        rot_client = proxy_pool.get_httpx_client(proxy_url, follow_redirects=follow_redirects)
+        try:
+            resp = await _single_http_call(rot_client, method, url, **kwargs)
+            last_resp = resp
+            if resp.status_code in (403, 429):
+                # Do not attempt to bypass explicit CAPTCHA/human-verification gates
+                body_preview = ""
+                try:
+                    if "text/html" in (resp.headers.get("content-type") or "").lower():
+                        body_preview = resp.text
+                except Exception:
+                    pass
+                if is_captcha_or_bot_gate(resp.status_code, body_preview):
+                    logger.warning(f"[PROXY_ROTATOR] CAPTCHA/verification gate detected on {url}; stopping cleanly.")
+                    return resp
+                proxy_pool.mark_failure(proxy_url, resp.status_code)
+                continue
+            proxy_pool.mark_success(proxy_url)
+            return resp
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            proxy_pool.mark_failure(proxy_url)
+
+    if last_resp is not None:
+        return last_resp
+    if last_exc is not None:
+        raise last_exc
+    return await _single_http_call(client, method, url, **kwargs)
+
+
+@router.get("/rotator/status")
+async def get_proxy_rotator_status():
+    """Returns health and rotation summary for configured rotating proxy IPs."""
+    return proxy_pool.status_summary()
 
 async def send_with_cancellation(client: httpx.AsyncClient, request: Request, method: str, url: str, **kwargs) -> httpx.Response:
     try:
@@ -565,6 +625,93 @@ async def proxy_rsc_request(request: Request, target_url: str) -> Response:
             await response.aclose()
 
 
+async def dispatch_tunnel_http(
+    target_url: str,
+    base_url: str,
+    session_id: str,
+    request: Request,
+    db: AsyncSession,
+    share_link_id: Optional[str] = None,
+    record_visit: bool = False,
+) -> Response:
+    """Routes a `tunnel://stg_tun_xxx/...` request through the active WS tunnel or offline Tier 1/2 fallback."""
+    tunnel_id, path = parse_tunnel_url(target_url)
+    rec = await tunnel_registry.get_valid_record(db, tunnel_id)
+    if not rec:
+        expired_html = (
+            "<!doctype html><html><body style='margin:0;min-height:100vh;display:flex;align-items:center;"
+            "justify-content:center;background:#111115;color:#f4f4f5;font-family:system-ui,sans-serif;'>"
+            "<div style='padding:24px 28px;border-radius:14px;background:#16161b;border:1px solid rgba(255,255,255,0.08);"
+            "text-align:center;max-width:400px;'><h3 style='margin:0 0 8px;'>Tunnel Expired or Revoked</h3>"
+            "<p style='margin:0;font-size:13px;color:#a1a1aa;'>This temporary local preview link has expired or was revoked by the developer.</p>"
+            "</div></body></html>"
+        ).encode("utf-8")
+        return prepare_proxy_response(Response(content=expired_html, media_type="text/html", status_code=410))
+
+    # Short-circuit noisy dev HMR endpoints so they never saturate the tunnel
+    if any(hmr in path for hmr in ("/_next/webpack-hmr", "/__vite_ping", "/__webpack_hmr")):
+        return prepare_proxy_response(Response(content=b"", status_code=204))
+
+    if request.method == "GET" and not path.endswith((".html", "/")):
+        cached_content, cached_type = get_cached_asset(target_url)
+        if cached_content is not None:
+            resp_cached = Response(content=cached_content, media_type=cached_type)
+            set_cache_headers(resp_cached, urllib.parse.urlparse(target_url).path, request.url.query)
+            resp_cached.headers["X-STAGE-Cache"] = "HIT"
+            return prepare_proxy_response(resp_cached, request)
+
+    req_body = b""
+    if request.method in ("POST", "PUT", "PATCH"):
+        req_body = await request.body()
+
+    status_code, resp_headers, resp_body, source_mode = await tunnel_registry.forward_request(
+        tunnel_id=tunnel_id,
+        method=request.method,
+        path=path,
+        headers=dict(request.headers),
+        body=req_body,
+    )
+    content_type = resp_headers.get("content-type", "application/octet-stream")
+    content_type = guess_binary_content_type(target_url, content_type)
+
+    if "text/html" in content_type.lower():
+        if record_visit:
+            await record_page_visit(db=db, session_id=session_id, page_url=target_url, share_link_id=share_link_id)
+        proto = request.headers.get("x-forwarded-proto", "http")
+        api_base = os.getenv("API_BASE", "") or str(request.base_url)
+        if proto == "https" and api_base.startswith("http://"):
+            api_base = "https://" + api_base[7:]
+        html_str = resp_body.decode("utf-8", errors="replace")
+        if source_mode == "offline-snapshot":
+            banner = (
+                "<div id='stage-offline-banner' style='position:fixed;bottom:14px;right:14px;z-index:2147483640;"
+                "padding:6px 12px;border-radius:999px;background:rgba(17,17,21,0.92);color:#e4e4e7;"
+                "border:1px solid rgba(255,255,255,0.12);font:500 11px/1.4 system-ui,sans-serif;"
+                "box-shadow:0 8px 24px rgba(0,0,0,0.4);'>Offline snapshot (developer PC asleep)</div>"
+            )
+            html_str = html_str.replace("</body>", f"{banner}</body>") if "</body>" in html_str else f"{html_str}{banner}"
+        rewritten = rewrite_html(
+            html_str,
+            session_id,
+            target_url,
+            base_url,
+            api_base,
+            conservative_render_mode=True,
+            snapshot_mode=(source_mode != "live-tunnel"),
+        )
+        out_resp = Response(content=rewritten.encode("utf-8"), media_type="text/html", status_code=status_code)
+        out_resp.headers["X-STAGE-Tunnel-Mode"] = source_mode
+        return prepare_proxy_response(out_resp, request)
+
+    if status_code < 400 and request.method == "GET":
+        save_cached_asset(target_url, resp_body, content_type)
+
+    out_resp = Response(content=resp_body, media_type=content_type, status_code=status_code)
+    out_resp.headers["X-STAGE-Tunnel-Mode"] = source_mode
+    set_cache_headers(out_resp, urllib.parse.urlparse(target_url).path, request.url.query)
+    return prepare_proxy_response(out_resp, request)
+
+
 @router.get("/session/{session_id}")
 async def proxy_initial(
     session_id: str,
@@ -592,6 +739,17 @@ async def proxy_initial(
         link = await validate_public_access(session_id, share_token, db)
         share_link_id = link.id
         
+    if is_tunnel_url(base_url):
+        return await dispatch_tunnel_http(
+            target_url=base_url,
+            base_url=base_url,
+            session_id=session_id,
+            request=request,
+            db=db,
+            share_link_id=share_link_id,
+            record_visit=True,
+        )
+
     if not is_ssrf_safe(base_url):
         raise HTTPException(status_code=403, detail="SSRF target blocked: Loopback or private IP ranges are restricted.")
 
@@ -749,6 +907,19 @@ async def proxy_page(
         share_link_id = link.id
  
     t_req_start = time.perf_counter()
+
+    if is_tunnel_url(url):
+        if not is_domain_allowed(url, base_url):
+            raise HTTPException(status_code=403, detail="Navigation blocked: Exiting session allowed domain boundary.")
+        return await dispatch_tunnel_http(
+            target_url=url,
+            base_url=base_url,
+            session_id=session_id,
+            request=request,
+            db=db,
+            share_link_id=share_link_id,
+            record_visit=True,
+        )
 
     # Enforce domain scoping and SSRF safety
     t_ssrf_start = time.perf_counter()
@@ -987,6 +1158,16 @@ async def handle_proxy_asset_request(
     if is_handled:
         logger.info(f"[ASSET RESOLVER] [DECISION] URL={url}, Strategy=third-party-policy (BLOCKED), Status=200")
         return prepare_proxy_response(policy_response)
+
+    if is_tunnel_url(url) and not is_third_party:
+        return await dispatch_tunnel_http(
+            target_url=url,
+            base_url=base_url,
+            session_id=session_id,
+            request=request,
+            db=db,
+            record_visit=False,
+        )
 
     if not is_ssrf_safe(url):
         logger.warning(f"[ASSET RESOLVER] [DECISION] SSRF target blocked: {url}. Strategy=blocked, Status=403")
@@ -1275,7 +1456,7 @@ async def post_page_visit(
         share_link_id = link.id
         
     # Enforce domain scoping and SSRF safety
-    if not is_ssrf_safe(page_url):
+    if not is_tunnel_url(page_url) and not is_ssrf_safe(page_url):
         raise HTTPException(status_code=403, detail="SSRF target blocked: Loopback or private IP ranges are restricted.")
     if not is_domain_allowed(page_url, base_url):
         raise HTTPException(status_code=403, detail="Navigation blocked: Exiting session allowed domain boundary.")
