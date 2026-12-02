@@ -859,11 +859,13 @@ export function ObservationDetails({ sessionId, projectId, onJumpToCanvas }: Obs
                     What the reviewer saw
                   </h4>
                   <div className="border border-pm-border rounded-xl overflow-hidden shadow-sm bg-pm-surface-2 p-1">
-                    <img 
-                      src={selectedMarker.screenshot_url} 
-                      alt="Reviewer screen capture context preview"
-                      className="w-full max-h-[260px] object-contain rounded-lg"
-                    />
+                    <div className="max-h-[280px] overflow-y-auto rounded-lg bg-black/40">
+                      <img 
+                        src={selectedMarker.screenshot_url} 
+                        alt="Reviewer screen capture context preview"
+                        className="w-full h-auto block rounded-lg"
+                      />
+                    </div>
                   </div>
                 </div>
               )}

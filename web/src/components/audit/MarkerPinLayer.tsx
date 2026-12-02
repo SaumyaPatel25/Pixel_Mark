@@ -389,7 +389,7 @@ export function MarkerPinLayer({
         style={{
           position: 'fixed',
           inset: 0,
-          zIndex: 35,
+          zIndex: 15,
           pointerEvents: 'none',
           overflow: 'visible',
           outline: diagnosticMode ? '3px dashed #ef4444' : 'none'
@@ -423,8 +423,14 @@ export function MarkerPinLayer({
             if (resolved && Number.isFinite(resolved.clientX) && Number.isFinite(resolved.clientY) && rect) {
               const scaleX = rect.width / (iframeNode?.offsetWidth || iframeNode?.clientWidth || 1)
               const scaleY = rect.height / (iframeNode?.offsetHeight || iframeNode?.clientHeight || 1)
-              parentX = resolved.clientX * scaleX + rect.left
-              parentY = resolved.clientY * scaleY + rect.top
+              const liveClientX = Number.isFinite(resolved.pageX)
+                ? (resolved.pageX as number) - scrollPos.x
+                : resolved.clientX
+              const liveClientY = Number.isFinite(resolved.pageY)
+                ? (resolved.pageY as number) - scrollPos.y
+                : resolved.clientY
+              parentX = liveClientX * scaleX + rect.left
+              parentY = liveClientY * scaleY + rect.top
               isDegraded = false
               source = resolved.source || 'element'
             } else {
@@ -491,7 +497,7 @@ export function MarkerPinLayer({
                 top: 0,
                 transform: `translate3d(${parentX}px, ${parentY}px, 0) translate(-50%, -50%)`,
                 pointerEvents: isDragging ? 'none' : 'auto',
-                zIndex: isDragging ? 70 : (isActive ? 60 : 50),
+                zIndex: isDragging ? 30 : (isActive ? 20 : 10),
                 overflow: 'visible'
               }}
               data-pin-id={marker.id}

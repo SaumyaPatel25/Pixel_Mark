@@ -1923,9 +1923,34 @@ export function AuditSurface({
           break
         }
 
-        case 'STAGE_SCROLL':
-          setScrollPos({ x: data.scrollX || 0, y: data.scrollY || 0 })
+        case 'STAGE_SCROLL': {
+          const sx = data.scrollX || 0
+          const sy = data.scrollY || 0
+          setScrollPos({ x: sx, y: sy })
+          if (iframeRef.current?.contentWindow) {
+            const currentMarkers = Object.values(useMarkerStore.getState().markersById).filter(
+              (m) => !m.is_deleted
+            )
+            if (currentMarkers.length > 0) {
+              iframeRef.current.contentWindow.postMessage(
+                {
+                  type: 'STAGE_RESOLVE_PINS',
+                  markers: currentMarkers.map((m) => ({
+                    id: m.id,
+                    selector: m.target_selector,
+                    xpath: m.target_xpath,
+                    boundingBox: m.element_rect_json,
+                    pageX: m.page_x,
+                    pageY: m.page_y,
+                    textSnippet: m.anchor_text_snippet,
+                  })),
+                },
+                '*'
+              )
+            }
+          }
           break
+        }
 
         case 'STAGE_RESIZE':
           console.log(`[STAGE Frame] Resize event: ${data.width}x${data.height}`)
@@ -3737,13 +3762,12 @@ export function AuditSurface({
                               }}
                             />
                           ) : (
-                            <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-white/10">
+                            <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 max-h-[240px] overflow-y-auto bg-black/30">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={annotatedScreenshotUrl || screenshotUrl}
                                 alt="Page snapshot at capture time"
-                                className="w-full object-cover"
-                                style={{ maxHeight: isMobileDevice ? 150 : 240 }}
+                                className="w-full h-auto block"
                                 onError={() => setImgErrorId(activeMarker?.id || 'current')}
                               />
                             </div>
