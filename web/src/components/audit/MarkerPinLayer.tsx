@@ -174,7 +174,7 @@ export function MarkerPinLayer({
       transitionRaf = requestAnimationFrame(animateTransition)
     }
 
-    const containerEl = iframeNode.parentElement || document.body
+    const containerEl = targetIframe.parentElement || document.body
     containerEl.addEventListener('transitionrun', handleTransition, { passive: true })
     containerEl.addEventListener('transitionstart', handleTransition, { passive: true })
     containerEl.addEventListener('transitionend', handleTransition, { passive: true })
@@ -216,7 +216,7 @@ export function MarkerPinLayer({
           iframeDoc.removeEventListener('scroll', handleUpdate, true as any)
         }
       } catch (_) {}
-      iframeNode.removeEventListener('load', handleLoad)
+      targetIframe.removeEventListener('load', handleLoad)
       containerEl.removeEventListener('transitionrun', handleTransition)
       containerEl.removeEventListener('transitionstart', handleTransition)
       containerEl.removeEventListener('transitionend', handleTransition)

@@ -312,7 +312,7 @@ export function CanvasCopilotBar({
           headings: fp?.headings || [],
           dominant_colors: fp?.dominant_colors || fp?.colors || [],
           cta_buttons: fp?.cta_buttons || fp?.ctas || [],
-          observed_apis: fp?.observed_apis || [],
+          ...(fp?.observed_apis ? { observed_apis: fp.observed_apis } : {}),
           focused_element: focused
             ? {
                 selector: focused.selector,

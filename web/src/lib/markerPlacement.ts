@@ -378,7 +378,7 @@ function getXPath(el: HTMLElement, doc: Document): string {
  * element at the new drop location.
  */
 export function buildDomMovePatch(marker: Marker, iframeDocument: Document | null, clientX: number, clientY: number, currentScroll: { x: number, y: number }): Partial<Marker> | null {
-  const anchorKind = marker.anchor_kind || (marker as any).anchorKind
+  const anchorKind = (marker.anchor_kind || (marker as any).anchorKind) as string | undefined
   const isDomRelative = !anchorKind || anchorKind === 'dom-relative' || anchorKind === 'dom_relative' || anchorKind === 'dom'
   if (!isDomRelative) {
      const pageX = clientX + currentScroll.x

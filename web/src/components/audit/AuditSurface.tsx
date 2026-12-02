@@ -1743,8 +1743,8 @@ export function AuditSurface({
           const extractedOffsetX = rawOffsetX !== null && rawOffsetX !== undefined && !isNaN(Number(rawOffsetX)) ? Math.max(0, Math.min(1, Number(rawOffsetX))) : 0.5
           const extractedOffsetY = rawOffsetY !== null && rawOffsetY !== undefined && !isNaN(Number(rawOffsetY)) ? Math.max(0, Math.min(1, Number(rawOffsetY))) : 0.5
 
-          const iframeViewportX = normalized.coordinates?.clientX ?? (typeof rawData.viewport_x === 'number' ? rawData.viewport_x : (typeof rawData.click?.client_x === 'number' ? rawData.click.client_x : (typeof rawData.click?.viewport_x === 'number' ? rawData.click.viewport_x : coords.clientX)))
-          const iframeViewportY = normalized.coordinates?.clientY ?? (typeof rawData.viewport_y === 'number' ? rawData.viewport_y : (typeof rawData.click?.client_y === 'number' ? rawData.click.client_y : (typeof rawData.click?.viewport_y === 'number' ? rawData.click.viewport_y : coords.clientY)))
+          const iframeViewportX = (normalized.coordinates as any)?.clientX ?? (typeof rawData.viewport_x === 'number' ? rawData.viewport_x : (typeof rawData.click?.client_x === 'number' ? rawData.click.client_x : (typeof rawData.click?.viewport_x === 'number' ? rawData.click.viewport_x : coords.clientX)))
+          const iframeViewportY = (normalized.coordinates as any)?.clientY ?? (typeof rawData.viewport_y === 'number' ? rawData.viewport_y : (typeof rawData.click?.client_y === 'number' ? rawData.click.client_y : (typeof rawData.click?.viewport_y === 'number' ? rawData.click.viewport_y : coords.clientY)))
           const capPageX = normalized.coordinates?.pageX ?? normalized.pageX ?? coords.pageX
           const capPageY = normalized.coordinates?.pageY ?? normalized.pageY ?? coords.pageY
 
