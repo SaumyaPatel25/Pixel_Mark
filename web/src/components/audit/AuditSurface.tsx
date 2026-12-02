@@ -1943,7 +1943,7 @@ export function AuditSurface({
                     boundingBox: m.element_rect_json,
                     pageX: m.page_x,
                     pageY: m.page_y,
-                    textSnippet: m.anchor_text_snippet,
+                    textSnippet: (m as any).anchor_text_snippet,
                   })),
                 },
                 '*'
