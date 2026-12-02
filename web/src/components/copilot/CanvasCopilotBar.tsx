@@ -1078,6 +1078,9 @@ export function CanvasCopilotBar({
       >
         <Sparkles className="w-4 h-4 text-zinc-300" strokeWidth={1.5} />
         <span className="text-xs font-medium tracking-tight">STAGE Copilot</span>
+        <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-800 border border-white/[0.08] text-zinc-400 leading-none">
+          Beta
+        </span>
         {siteAnalysis && (
           <span className="text-[11px] px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 border border-white/[0.08] font-medium">
             {siteAnalysis.business_category}

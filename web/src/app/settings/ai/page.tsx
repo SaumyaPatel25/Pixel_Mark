@@ -28,7 +28,12 @@ export default function AISettingsPage() {
     <div className="max-w-4xl mx-auto p-6 space-y-8 text-pm-text transition-colors duration-300">
       <div>
         <div className="flex justify-between items-center mb-2">
-          <h1 className="text-2xl font-extrabold text-pm-text">AI Providers</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-extrabold text-pm-text">AI Providers</h1>
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-pm-surface-2 border border-pm-border text-pm-muted">
+              Beta
+            </span>
+          </div>
           <Link href="/settings" className="text-sm font-bold text-pm-muted hover:text-pm-accent transition-colors font-mono uppercase tracking-wider">
             ← Back to Settings
           </Link>

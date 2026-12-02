@@ -111,7 +111,7 @@ export function GitHubReminderBanner({
                   : 'bg-pm-surface-2 border-pm-border text-pm-muted'
               )}
             >
-              Optional
+              Optional · Beta
             </span>
           </div>
           <p className={cn('text-xs', isDark ? 'text-white/55' : 'text-pm-muted')}>

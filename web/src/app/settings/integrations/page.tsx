@@ -148,7 +148,12 @@ export default function IntegrationsSettingsPage() {
                 <GitBranch className="w-5 h-5" strokeWidth={1.5} />
               </div>
               <div>
-                <h2 className="text-sm font-semibold text-zinc-100">GitHub Repository Sync</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold text-zinc-100">GitHub Repository Sync</h2>
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-800 border border-white/[0.08] text-zinc-400 leading-none">
+                    Beta
+                  </span>
+                </div>
                 <p className="text-xs text-zinc-400 mt-0.5">
                   {connected
                     ? `Connected as @${username || 'github-user'}`
