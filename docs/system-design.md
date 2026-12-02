@@ -179,3 +179,17 @@ Because the proxy fetches arbitrary external URLs requested by clients, SSRF pro
 - **Symptom**: `backend/routes/proxy.py` and `services/cache.py` cache non-HTML asset payloads (images, fonts, scripts) in process memory to minimize latency.
 - **Risk**: High-resolution photography, large 3D models (`.glb`, `.fbx`), or large media assets can lead to container out-of-memory (OOM) events if unevicted.
   > Note: Needs verification against production logs to validate LRU eviction thresholds and memory headroom under sustained proxy traffic.
+
+
+---
+
+## 5. Canvas Layering, Scroll Tracking & Session UI Contracts
+
+- **Stacking Context Isolation (`MarkerPinLayer.tsx`, `AuditSurface.tsx`, `project/[id]/page.tsx`)**:
+  - `#stage-pin-layer` is portalled to `document.body` at `zIndex: 15`, keeping pins above the proxied iframe while guaranteeing all drawers, modals, and toolbars (`CopilotSuggestionsModal`, `CopilotConfirmationModal`, `CopilotInspoUploadModal`, Comment Drawer, Comments Stream Drawer) portalled at `z-[9990]`–`z-[9995]` always render above pins.
+- **Scroll-Synchronized Pin Placement**:
+  - `MarkerPinLayer` computes live viewport coordinates from `resolved.pageX - scrollPos.x` and `resolved.pageY - scrollPos.y`, and `STAGE_SCROLL` dispatches `STAGE_RESOLVE_PINS` to re-measure DOM-anchored selectors on scroll.
+- **Session Controls & Analytics**:
+  - `PageTabBar.tsx` supports closing individual tabs with per-session `localStorage` persistence (`stage_closed_tabs_<sessionId>`) and automatic re-open on navigation.
+  - `SessionFeedbackSummary.tsx` renders a centered `96x96` (`viewBox="0 0 96 96"`) completion ring with `tabular-nums` metrics.
+  - `ObservationDetails.tsx` renders full-width, vertically scrollable screenshot evidence previews (`max-h-[280px] overflow-y-auto`).

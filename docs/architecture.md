@@ -245,3 +245,39 @@ graph LR
 - **API Backend**: Deployed as an async container service (Render / Docker) exposing port 8765. Configured with health endpoints at `/health` and `/api/health`.
 - **Database Engine**: Neon PostgreSQL Serverless utilizing connection pooling with automatic backoff reconnection on startup (5 retries, exponential delay backoff).
 - **Pub/Sub Broker**: Redis 7.x instance managing realtime websocket broadcast channels, with graceful local fallback if connection drops.
+
+
+---
+
+## 6. Ephemeral Localhost Reverse Tunnel (`stage-share`)
+
+Enables developers to share local development servers (`localhost:*`) through STAGE without full deployment.
+
+- **Control & Relay (`backend/routes/tunnel.py`, `backend/proxy/tunnel_registry.py`)**:
+  - `POST /api/tunnels` creates a time-bounded tunnel session synced with `ShareLink` expiration.
+  - `WS /api/tunnel/connect` accepts multiplexed binary WebSocket frames from `cli/stage-share/index.mjs` (pure Node 18+, port-pinned, path-traversal guarded).
+  - `dispatch_tunnel_http` in `backend/routes/proxy.py` routes `tunnel://<id>` requests through the active WebSocket relay while keeping strict SSRF guards for `http://localhost`.
+- **Offline Fallbacks (`backend/services/github_preview_service.py`)**:
+  - **Tier 1 (HTML Snapshot)**: Captures an HTML snapshot on disconnect so reviewers still see the last rendered state.
+  - **Tier 2 (GitHub Actions Cloud Fallback)**: Generates a GitHub Actions workflow template to build/serve a static preview bundle when the developer's machine is offline.
+
+---
+
+## 7. GitHub Issues Integration (Beta)
+
+- **Backend (`backend/routes/github_integration.py`, `backend/routes/auth.py`)**:
+  - Supports both **Personal Access Token (`repo` scope)** and **GitHub OAuth** (reusing `/auth/oauth/github/callback` via `gh_int:`-prefixed `state` delegation).
+  - Automatically raises formatted GitHub Issues (selector, viewport, coordinates, comment, and deep link) when clients drop pins or confirm AI Copilot mutations.
+- **Frontend**:
+  - `/settings/integrations` (`web/src/app/settings/integrations/page.tsx`) for connecting, selecting repositories, and toggling auto-issue creation.
+  - `GitHubReminderBanner` (`web/src/components/integrations/GitHubReminderBanner.tsx`) on `/dashboard` and `/projects/new` providing an optional, dismissible prompt.
+
+---
+
+## 8. AI Canvas Copilot (Beta) & Anti-Blocking Proxy
+
+- **AI Copilot (`backend/routers/copilot.py`, `backend/services/copilot_service.py`, `backend/services/design_pattern_library.py`)**:
+  - Extracts micro-DOM + theme colors, adapts Uiverse.io / Dribbble component patterns with WCAG contrast compliance and CSS sanitization, and supports live ephemeral preview + permanent pin creation.
+  - Frontend (`CanvasCopilotBar.tsx`, `FocusReticleIcon.tsx`) features a precision lasso reticle, top context strip, and `BETA` indicator.
+- **Proxy Rotator & Agent-Reach (`backend/proxy/proxy_rotator.py`, `backend/services/agent_reach_service.py`)**:
+  - Rotating proxy IP pool and read-only Agent-Reach integration for resilient fetching of target sites and design references.
