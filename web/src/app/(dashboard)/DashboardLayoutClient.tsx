@@ -195,10 +195,10 @@ export default function DashboardLayoutClient({ children }: { children: React.Re
                 <img 
                   src="/logo.png" 
                   alt="STAGE" 
-                  width={180} 
-                  height={80} 
+                  width={144} 
+                  height={64} 
                   fetchPriority="high"
-                  className="h-20 w-auto object-contain dark-theme-logo" 
+                  className="h-16 w-auto object-contain dark-theme-logo" 
                 />
               </Link>
               <span className="text-[9px] font-mono tracking-widest text-pm-muted uppercase block leading-none pl-1">Share. Review. Fix.</span>

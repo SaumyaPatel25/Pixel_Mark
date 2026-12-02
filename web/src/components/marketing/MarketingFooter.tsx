@@ -27,9 +27,9 @@ export default function MarketingFooter() {
               <Image 
                 src="/logo.png" 
                 alt="STAGE Logo" 
-                width={180} 
-                height={64} 
-                className="h-14 sm:h-16 w-auto object-contain dark-theme-logo" 
+                width={120} 
+                height={40} 
+                className="h-10 w-auto object-contain dark-theme-logo" 
               />
             </Link>
             <p className="text-sm font-semibold text-[#16141A] dark:text-white">
