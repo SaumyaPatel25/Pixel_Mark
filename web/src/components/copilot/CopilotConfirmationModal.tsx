@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Sparkles,
   Check,
@@ -56,13 +57,13 @@ export function CopilotConfirmationModal({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, isConfirming, onUndo])
 
-  if (!isOpen || !resolution) {
+  if (!isOpen || !resolution || typeof document === 'undefined') {
     return null
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9995] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-labelledby="copilot-modal-title"
@@ -267,6 +268,7 @@ export function CopilotConfirmationModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

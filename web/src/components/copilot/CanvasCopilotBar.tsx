@@ -15,9 +15,9 @@ import {
   Redo2,
   Lightbulb,
   Image as ImageIcon,
-  Target,
   RefreshCw,
 } from 'lucide-react'
+import { FocusReticleIcon } from './FocusReticleIcon'
 import {
   CopilotResolution,
   ElementCropResult,
@@ -1071,19 +1071,19 @@ export function CanvasCopilotBar({
         type="button"
         onClick={() => setIsMinimized(false)}
         className={cn(
-          "fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0d0d14]/95 border border-purple-500/40 text-purple-300 shadow-2xl backdrop-blur-xl hover:bg-purple-900/30 transition-all cursor-pointer group active:scale-95",
+          "fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 px-4 py-2 rounded-full bg-[#111115]/95 border border-white/[0.08] hover:border-white/[0.16] text-zinc-200 hover:text-white shadow-2xl backdrop-blur-xl transition-all cursor-pointer group active:scale-95",
           className
         )}
-        title="Open AI Canvas Copilot"
+        title="Open STAGE Copilot"
       >
-        <Sparkles className="w-4 h-4 text-purple-400 group-hover:rotate-12 transition-transform" />
-        <span className="text-xs font-bold tracking-wide">STAGE Copilot</span>
+        <Sparkles className="w-4 h-4 text-zinc-300" strokeWidth={1.5} />
+        <span className="text-xs font-medium tracking-tight">STAGE Copilot</span>
         {siteAnalysis && (
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30 font-medium">
+          <span className="text-[11px] px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 border border-white/[0.08] font-medium">
             {siteAnalysis.business_category}
           </span>
         )}
-        <Maximize2 className="w-3.5 h-3.5 text-white/40 ml-1" />
+        <Maximize2 className="w-3.5 h-3.5 text-zinc-500 ml-0.5" strokeWidth={1.5} />
       </button>
     )
   }
@@ -1092,69 +1092,119 @@ export function CanvasCopilotBar({
     <>
       <div
         className={cn(
-          "fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-2xl transition-all duration-300",
+          "fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-2xl transition-all duration-300",
           className
         )}
       >
-        {/* AI Suggestion Bar (Analyzing / Ready + Theme Swatches + Refresh / Error + Retry) */}
-        {siteAnalysisStatus === 'analyzing' && (
-          <div className="mb-2 mx-auto w-fit flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141419]/95 border border-white/[0.08] text-zinc-200 text-xs shadow-lg backdrop-blur-md">
-            <Loader2 className="w-3.5 h-3.5 text-zinc-400 animate-spin" strokeWidth={1.5} />
-            <span>
-              {focusedElement
-                ? `Analyzing <${focusedElement.tag?.toLowerCase() || 'element'}> and adapting theme`
-                : 'Analyzing site structure and adapting theme'}
-            </span>
-          </div>
-        )}
+        {/* Top Context Strip: Focused element, Inspo, & Site DNA suggestions */}
+        {(siteAnalysisStatus === 'analyzing' || (siteAnalysisStatus === 'ready' && siteAnalysis) || focusedElement || activeInspo) && (
+          <div className="mb-2 mx-auto w-fit max-w-full flex flex-wrap items-center justify-center gap-1.5">
+            {focusedElement && (
+              <div className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-[#141419]/95 border border-indigo-400/30 text-indigo-200 text-xs shadow-lg backdrop-blur-md">
+                <FocusReticleIcon className="w-3.5 h-3.5 text-indigo-300 flex-shrink-0" />
+                <span className="max-w-[160px] truncate text-[11px] font-mono">
+                  &lt;{focusedElement.tag?.toLowerCase() || 'target'}&gt;
+                  {focusedElement.text ? ` "${focusedElement.text}"` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusedElement(null)
+                    setCircleHighlightRect(null)
+                    if (fullSiteAnalysisRef.current) {
+                      setSiteAnalysis(fullSiteAnalysisRef.current)
+                      setSiteAnalysisStatus('ready')
+                      siteAnalysisStatusRef.current = 'ready'
+                    }
+                    if (activeMarker && onClearActiveMarker) {
+                      onClearActiveMarker()
+                    }
+                  }}
+                  className="text-indigo-300/70 hover:text-white p-0.5 rounded-full hover:bg-white/10 cursor-pointer transition-colors"
+                  title="Clear focus"
+                >
+                  <X className="w-3 h-3" strokeWidth={1.5} />
+                </button>
+              </div>
+            )}
 
-        {siteAnalysisStatus === 'ready' && siteAnalysis && (
-          <div className="mb-2 mx-auto w-fit flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setIsSuggestionsModalOpen(true)}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#141419]/95 border border-white/[0.08] hover:border-white/[0.18] text-zinc-200 hover:text-white text-xs shadow-lg backdrop-blur-md transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60"
-              title="Click to view theme-matched design suggestions"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-zinc-400" strokeWidth={1.5} />
-              <span className="font-medium max-w-[200px] sm:max-w-xs truncate">
-                {focusedElement
-                  ? `Focused: <${focusedElement.tag?.toLowerCase() || 'target'}>`
-                  : siteAnalysis.business_category}
-              </span>
-              {siteAnalysis.dominant_colors && siteAnalysis.dominant_colors.length > 0 && (
-                <span className="hidden sm:flex items-center -space-x-1" title="Extracted website theme colors">
-                  {siteAnalysis.dominant_colors.slice(0, 3).map((hex, i) => (
-                    <span
-                      key={`${hex}-${i}`}
-                      className="w-2.5 h-2.5 rounded-full border border-white/25"
-                      style={{ backgroundColor: hex }}
-                    />
-                  ))}
+            {activeInspo && (
+              <div className="flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-full bg-[#141419]/95 border border-white/[0.12] text-zinc-200 text-[11px] shadow-lg backdrop-blur-md">
+                <img
+                  src={activeInspo.imageUrl}
+                  alt="Inspo"
+                  className="w-4 h-4 rounded-full object-cover border border-white/20"
+                />
+                <span className="font-medium">Inspo</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveInspo(null)}
+                  className="text-zinc-400 hover:text-white p-0.5 rounded-full hover:bg-white/10 cursor-pointer"
+                  title="Clear inspiration"
+                >
+                  <X className="w-3 h-3" strokeWidth={1.5} />
+                </button>
+              </div>
+            )}
+
+            {siteAnalysisStatus === 'analyzing' && (
+              <div className="flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#141419]/95 border border-white/[0.08] text-zinc-300 text-xs shadow-lg backdrop-blur-md">
+                <Loader2 className="w-3.5 h-3.5 text-zinc-400 animate-spin" strokeWidth={1.5} />
+                <span>
+                  {focusedElement
+                    ? `Analyzing <${focusedElement.tag?.toLowerCase() || 'element'}>`
+                    : 'Analyzing site theme'}
                 </span>
-              )}
-              {siteAnalysis.top_3_suggestions && siteAnalysis.top_3_suggestions.length > 0 && (
-                <span className="px-2 py-0.5 rounded-md text-[11px] bg-zinc-800 text-zinc-200 font-medium border border-white/[0.08] tabular-nums">
-                  {siteAnalysis.top_3_suggestions.length} suggestions
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (siteFingerprintRef.current) {
-                  runSiteAnalysis(siteFingerprintRef.current, focusedElement)
-                } else {
-                  setSiteAnalysisStatus('idle')
-                  siteAnalysisStatusRef.current = 'idle'
-                  requestFingerprint()
-                }
-              }}
-              className="p-1.5 rounded-full bg-[#141419]/95 border border-white/[0.08] hover:border-white/[0.18] text-zinc-400 hover:text-zinc-100 shadow-lg backdrop-blur-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60"
-              title="Re-analyze page and refresh suggestions"
-            >
-              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
-            </button>
+              </div>
+            )}
+
+            {siteAnalysisStatus === 'ready' && siteAnalysis && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsSuggestionsModalOpen(true)}
+                  className="flex items-center gap-2 px-3 py-1 rounded-full bg-[#141419]/95 border border-white/[0.08] hover:border-white/[0.18] text-zinc-200 hover:text-white text-xs shadow-lg backdrop-blur-md transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60"
+                  title="Click to view theme-matched design suggestions"
+                >
+                  <Lightbulb className="w-3.5 h-3.5 text-zinc-400" strokeWidth={1.5} />
+                  <span className="font-medium max-w-[180px] truncate">
+                    {focusedElement ? 'Focused suggestions' : siteAnalysis.business_category}
+                  </span>
+                  {siteAnalysis.dominant_colors && siteAnalysis.dominant_colors.length > 0 && (
+                    <span className="hidden sm:flex items-center -space-x-1" title="Extracted website theme colors">
+                      {siteAnalysis.dominant_colors.slice(0, 3).map((hex, i) => (
+                        <span
+                          key={`${hex}-${i}`}
+                          className="w-2.5 h-2.5 rounded-full border border-white/25"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </span>
+                  )}
+                  {siteAnalysis.top_3_suggestions && siteAnalysis.top_3_suggestions.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-800 text-zinc-200 font-medium border border-white/[0.08] tabular-nums">
+                      {siteAnalysis.top_3_suggestions.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (siteFingerprintRef.current) {
+                      runSiteAnalysis(siteFingerprintRef.current, focusedElement)
+                    } else {
+                      setSiteAnalysisStatus('idle')
+                      siteAnalysisStatusRef.current = 'idle'
+                      requestFingerprint()
+                    }
+                  }}
+                  className="p-1.5 rounded-full bg-[#141419]/95 border border-white/[0.08] hover:border-white/[0.18] text-zinc-400 hover:text-zinc-100 shadow-lg backdrop-blur-md transition-colors cursor-pointer"
+                  title="Re-analyze page and refresh suggestions"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                </button>
+              </>
+            )}
           </div>
         )}
 
@@ -1198,23 +1248,15 @@ export function CanvasCopilotBar({
           </div>
         )}
 
-        {/* Floating Pill Container */}
-        <div className="relative flex items-center gap-1.5 sm:gap-2 p-1.5 pl-3 pr-2 rounded-full border border-white/[0.08] bg-[#111115]/95 text-zinc-100 shadow-2xl backdrop-blur-xl hover:border-white/[0.15] transition-colors">
-          {/* AI Badge Icon */}
-          <div
-            className="flex-shrink-0 p-1.5 rounded-full bg-zinc-800/80 border border-white/[0.08] text-zinc-300"
-            title="STAGE Copilot"
-          >
-            <Sparkles className={cn("w-4 h-4", isLoading && "animate-spin text-zinc-200")} strokeWidth={1.5} />
-          </div>
-
+        {/* Floating Command Pill */}
+        <div className="relative flex items-center gap-1.5 p-1.5 pl-2.5 pr-2 rounded-2xl border border-white/[0.08] bg-[#111115]/95 text-zinc-100 shadow-2xl backdrop-blur-xl hover:border-white/[0.14] transition-colors">
           {/* Inspo Button */}
           <button
             type="button"
             onClick={() => setIsInspoModalOpen(true)}
             disabled={isLoading}
             className={cn(
-              "p-2 rounded-full transition-colors cursor-pointer flex-shrink-0 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60",
+              "p-2 rounded-xl transition-colors cursor-pointer flex-shrink-0 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60",
               activeInspo
                 ? "bg-zinc-800 text-zinc-100 border border-white/[0.16]"
                 : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
@@ -1224,7 +1266,7 @@ export function CanvasCopilotBar({
             <ImageIcon className="w-4 h-4" strokeWidth={1.5} />
           </button>
 
-          {/* Circle & Inspect Button */}
+          {/* Focus / Magic Circle Button */}
           <button
             type="button"
             onClick={() => {
@@ -1233,93 +1275,25 @@ export function CanvasCopilotBar({
             }}
             disabled={isLoading}
             className={cn(
-              "p-2 rounded-full transition-colors cursor-pointer flex-shrink-0 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60",
+              "p-2 rounded-xl transition-colors cursor-pointer flex-shrink-0 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60",
               isCircleModeActive
-                ? "bg-zinc-100 text-zinc-950 border border-zinc-200"
+                ? "bg-zinc-100 text-zinc-950"
                 : focusedElement
-                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                ? "bg-indigo-500/15 text-indigo-300 border border-indigo-400/30"
                 : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
             )}
             title={
               isCircleModeActive
-                ? "Circle mode active: Draw a circle or click any element"
+                ? "Lasso active: Circle or click any element"
                 : focusedElement
-                ? `Focused: ${focusedElement.selector} (click to re-circle)`
-                : "Circle to inspect: Draw a circle or click any element"
+                ? `Focused: ${focusedElement.selector} (click to re-select)`
+                : "Circle to inspect any component"
             }
           >
-            <Target className="w-4 h-4" strokeWidth={1.5} />
+            <FocusReticleIcon className="w-4 h-4" />
           </button>
 
-          {/* Focused Element Chip Badge */}
-          {focusedElement && (
-            <div className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-200 text-xs flex-shrink-0">
-              <span className="max-w-[100px] truncate text-[11px] font-mono">
-                {focusedElement.tag?.toLowerCase() || 'target'}
-                {focusedElement.text ? ` "${focusedElement.text}"` : ''}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setFocusedElement(null)
-                  setCircleHighlightRect(null)
-                  if (fullSiteAnalysisRef.current) {
-                    setSiteAnalysis(fullSiteAnalysisRef.current)
-                    setSiteAnalysisStatus('ready')
-                    siteAnalysisStatusRef.current = 'ready'
-                  }
-                  if (activeMarker && onClearActiveMarker) {
-                    onClearActiveMarker()
-                  }
-                }}
-                className="text-emerald-300 hover:text-white p-0.5 rounded-full hover:bg-white/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
-                title="Clear focus"
-              >
-                <X className="w-3 h-3" strokeWidth={1.5} />
-              </button>
-            </div>
-          )}
-
-          {/* Suggestions Modal Trigger */}
-          {siteAnalysis && siteAnalysis.top_3_suggestions && siteAnalysis.top_3_suggestions.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setIsSuggestionsModalOpen(true)}
-              disabled={isLoading}
-              className={cn(
-                "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60",
-                focusedElement
-                  ? "bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-200"
-                  : "bg-zinc-800 hover:bg-zinc-700/80 border border-white/[0.08] text-zinc-200"
-              )}
-              title={focusedElement ? "View focused suggestions for selected element" : "View 3 design suggestions"}
-            >
-              {focusedElement ? <Target className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.5} /> : <Lightbulb className="w-3.5 h-3.5 text-zinc-300" strokeWidth={1.5} />}
-              <span className="hidden sm:inline">{focusedElement ? "Focused" : "Suggestions"}</span>
-            </button>
-          )}
-
-          {/* Active Inspo Thumbnail Badge */}
-          {activeInspo && (
-            <div className="flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-fuchsia-500/20 border border-fuchsia-500/40 text-fuchsia-200 text-[11px] flex-shrink-0">
-              <img
-                src={activeInspo.imageUrl}
-                alt="Inspo"
-                className="w-4 h-4 rounded-full object-cover border border-white/20"
-              />
-              <span className="max-w-[70px] truncate text-[10px] font-medium hidden md:inline">
-                Inspo
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveInspo(null)}
-                className="text-fuchsia-300 hover:text-white p-0.5 rounded-full hover:bg-white/10 cursor-pointer"
-                title="Clear inspiration"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-          )}
+          <div className="h-5 w-px bg-white/[0.08] mx-0.5 flex-shrink-0" />
 
           {/* Input or Loading Status */}
           {isLoading ? (
@@ -1403,18 +1377,18 @@ export function CanvasCopilotBar({
             onClick={() => handleSubmit()}
             disabled={isLoading || !prompt.trim()}
             className={cn(
-              "h-8 px-3.5 rounded-full font-extrabold text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer flex-shrink-0 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed",
+              "h-8 px-3.5 rounded-xl font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer flex-shrink-0 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed",
               prompt.trim() && !isLoading
-                ? "bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-900/40 border border-purple-400/30"
-                : "bg-white/5 text-white/30"
+                ? "bg-zinc-100 hover:bg-white text-zinc-950"
+                : "bg-white/[0.06] text-zinc-500"
             )}
             title="Send request (Enter)"
           >
             {isLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
             ) : (
               <>
-                <Send className="w-3 h-3" />
+                <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
                 <span className="hidden sm:inline">Ask AI</span>
               </>
             )}
@@ -1465,19 +1439,18 @@ export function CanvasCopilotBar({
         initialInspo={activeInspo}
       />
 
-      {/* ── Gemini-style Circle & Inspect Overlay ── */}
+      {/* ── Precision Component Lasso Overlay ── */}
       {isCircleModeActive && (
         <div
-          className="fixed inset-0 z-[80] cursor-crosshair select-none bg-black/10 backdrop-blur-[0.5px]"
+          className="fixed inset-0 z-[9990] cursor-crosshair select-none bg-black/15"
           onPointerDown={handleCirclePointerDown}
           onPointerMove={handleCirclePointerMove}
           onPointerUp={handleCirclePointerUp}
         >
           {/* Instruction Floating Pill */}
-          <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[85] px-4 py-2 rounded-full bg-[#0d0d14]/90 border border-purple-500/40 shadow-[0_0_30px_rgba(168,85,247,0.35)] backdrop-blur-md flex items-center gap-2.5 text-xs text-white font-medium animate-in fade-in slide-in-from-top-3">
-            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-            <Target className="w-4 h-4 text-cyan-400" />
-            <span>Draw a circle or click any element to inspect with AI</span>
+          <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[9992] px-4 py-2 rounded-full bg-[#111115]/95 border border-white/[0.12] shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs text-zinc-100 font-medium animate-in fade-in slide-in-from-top-3">
+            <FocusReticleIcon className="w-4 h-4 text-indigo-300" />
+            <span>Circle or click any element to inspect</span>
             <button
               type="button"
               onClick={(e) => {
@@ -1485,60 +1458,46 @@ export function CanvasCopilotBar({
                 setIsCircleModeActive(false)
                 setCirclePoints([])
               }}
-              className="p-1 rounded-full hover:bg-white/10 text-white/60 hover:text-white cursor-pointer ml-1"
+              className="p-1 rounded-full hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer ml-1"
               title="Cancel (Esc)"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
           </div>
 
-          {/* Render live SVG iridescent stroke */}
+          {/* Render precision architectural lasso stroke */}
           {circlePoints.length > 1 && (
-            <svg className="fixed inset-0 pointer-events-none w-full h-full z-[82]">
-              <defs>
-                <linearGradient id="geminiGlow" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#06b6d4" />
-                  <stop offset="50%" stopColor="#a855f7" />
-                  <stop offset="100%" stopColor="#ec4899" />
-                </linearGradient>
-                <filter id="glowBlur" x="-20%" y="-20%" width="140%" height="140%">
-                  <feGaussianBlur stdDeviation="4" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
+            <svg className="fixed inset-0 pointer-events-none w-full h-full z-[9991]">
               <path
                 d={circlePoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')}
-                fill="none"
-                stroke="url(#geminiGlow)"
-                strokeWidth="3.5"
+                fill="rgba(129, 140, 248, 0.08)"
+                stroke="#E4E4F7"
+                strokeWidth="2"
+                strokeDasharray="5 4"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                filter="url(#glowBlur)"
               />
             </svg>
           )}
         </div>
       )}
 
-      {/* Render element lock halo ring */}
+      {/* Render precision element selection frame */}
       {circleHighlightRect && (
         <div
           style={{
             position: 'fixed',
-            top: circleHighlightRect.top - 6,
-            left: circleHighlightRect.left - 6,
-            width: circleHighlightRect.width + 12,
-            height: circleHighlightRect.height + 12,
-            zIndex: 75,
+            top: circleHighlightRect.top - 4,
+            left: circleHighlightRect.left - 4,
+            width: circleHighlightRect.width + 8,
+            height: circleHighlightRect.height + 8,
+            zIndex: 9985,
             pointerEvents: 'none',
           }}
-          className="rounded-xl border-2 border-cyan-400 shadow-[0_0_25px_rgba(6,182,212,0.6)] animate-pulse"
+          className="rounded-lg border border-indigo-400/80 bg-indigo-500/[0.06]"
         >
-          <span className="absolute -top-3 -right-3 p-1 rounded-full bg-cyan-500 text-black shadow-lg">
-            <Target className="w-3 h-3" />
+          <span className="absolute -top-2.5 -right-2.5 p-1 rounded-md bg-[#111115] border border-indigo-400/60 text-indigo-300 shadow-sm">
+            <FocusReticleIcon className="w-3 h-3" />
           </span>
         </div>
       )}

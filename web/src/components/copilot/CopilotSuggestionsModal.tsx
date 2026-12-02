@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Sparkles,
   Eye,
@@ -15,8 +16,8 @@ import {
   ExternalLink,
   Wrench,
   Pin,
-  Target,
 } from 'lucide-react'
+import { FocusReticleIcon } from './FocusReticleIcon'
 import { SiteSuggestion, FocusedElement } from './CopilotTypes'
 import { cn } from '@/lib/utils'
 
@@ -107,7 +108,7 @@ export function CopilotSuggestionsModal({
     }
   }
 
-  if (!isOpen) return null
+  if (!isOpen || typeof document === 'undefined') return null
 
   const getImpactBadge = (tag: string) => {
     const lower = (tag || '').toLowerCase()
@@ -135,9 +136,9 @@ export function CopilotSuggestionsModal({
     )
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-[9995] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
       aria-labelledby="suggestions-modal-title"
@@ -149,10 +150,10 @@ export function CopilotSuggestionsModal({
             <div className={cn(
               "p-2 rounded-lg border transition-colors",
               focusContext
-                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-400"
+                ? "bg-indigo-500/10 border-indigo-500/25 text-indigo-300"
                 : "bg-zinc-800/80 border-white/[0.08] text-zinc-300"
             )}>
-              {focusContext ? <Target className="w-4 h-4 text-emerald-400" strokeWidth={1.5} /> : <Lightbulb className="w-4 h-4" strokeWidth={1.5} />}
+              {focusContext ? <FocusReticleIcon className="w-4 h-4 text-indigo-300" /> : <Lightbulb className="w-4 h-4" strokeWidth={1.5} />}
             </div>
             <div>
               <h2
@@ -384,6 +385,7 @@ export function CopilotSuggestionsModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

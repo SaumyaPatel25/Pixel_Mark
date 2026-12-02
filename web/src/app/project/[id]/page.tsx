@@ -665,12 +665,11 @@ function ProjectPageContent() {
             <>
               {/* Status Indicator */}
               <div className={cn(
-                "absolute bottom-6 left-6 z-30 px-4 py-2 rounded-2xl backdrop-blur-2xl border transition-all flex items-center gap-3",
-                connected ? "bg-green-500/10 border-green-500/20" : "bg-rose-500/10 border-rose-500/20"
+                "hidden xl:flex absolute bottom-16 left-5 z-30 px-3 py-1.5 rounded-xl backdrop-blur-md border transition-colors items-center gap-2 bg-[#111115]/90 border-white/[0.08]"
               )}>
-                <div className={cn("w-2 h-2 rounded-full", connected ? "bg-green-500 animate-pulse" : "bg-rose-500")} />
-                <span className={cn("text-[8px] font-black uppercase tracking-widest", connected ? "text-green-400" : "text-rose-400")}>
-                  {connected ? 'Substrate Synced' : 'Sync Severed'}
+                <div className={cn("w-1.5 h-1.5 rounded-full", connected ? "bg-emerald-400" : "bg-rose-400")} />
+                <span className={cn("text-[11px] font-medium", connected ? "text-zinc-300" : "text-rose-300")}>
+                  {connected ? 'Live sync' : 'Disconnected'}
                 </span>
               </div>
 
