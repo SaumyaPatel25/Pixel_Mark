@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { ChevronLeft, ChevronRight, Compass, Layers, Globe } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Compass, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -35,8 +35,37 @@ export default function PageTabBar({
   onVisitsLoaded
 }: PageTabBarProps) {
   const [visits, setVisits] = useState<PageVisit[]>([])
+  const [closedUrls, setClosedUrls] = useState<string[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const tabsContainerRef = useRef<HTMLDivElement>(null)
+  const closedStorageKey = `stage_closed_tabs_${sessionId}`
+
+  // Restore closed tabs for this session
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      const saved = localStorage.getItem(closedStorageKey)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed)) setClosedUrls(parsed)
+      }
+    } catch {}
+  }, [closedStorageKey])
+
+  // Re-open tab automatically if user navigates back to a previously closed URL
+  useEffect(() => {
+    if (!currentUrl) return
+    setClosedUrls((prev) => {
+      if (!prev.includes(currentUrl)) return prev
+      const next = prev.filter((u) => u !== currentUrl)
+      try {
+        localStorage.setItem(closedStorageKey, JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }, [currentUrl, closedStorageKey])
+
+  const visibleVisits = visits.filter((v) => !closedUrls.includes(v.page_url))
 
   // Fetch unique page visits from the backend
   const fetchVisits = useCallback(async () => {
@@ -86,19 +115,41 @@ export default function PageTabBar({
   }, [currentUrl, visits])
 
   // Navigation handlers
-  const activeIndex = visits.findIndex(v => v.page_url === currentUrl)
+  const activeIndex = visibleVisits.findIndex(v => v.page_url === currentUrl)
   const canGoBack = activeIndex > 0
-  const canGoForward = activeIndex !== -1 && activeIndex < visits.length - 1
+  const canGoForward = activeIndex !== -1 && activeIndex < visibleVisits.length - 1
 
   const handlePrev = () => {
     if (canGoBack) {
-      onSelectPage(visits[activeIndex - 1].page_url)
+      onSelectPage(visibleVisits[activeIndex - 1].page_url)
     }
   }
 
   const handleNext = () => {
     if (canGoForward) {
-      onSelectPage(visits[activeIndex + 1].page_url)
+      onSelectPage(visibleVisits[activeIndex + 1].page_url)
+    }
+  }
+
+  const handleCloseTab = (e: React.MouseEvent, visit: PageVisit, idx: number) => {
+    e.stopPropagation()
+    if (visibleVisits.length <= 1) return
+
+    const nextClosed = closedUrls.includes(visit.page_url)
+      ? closedUrls
+      : [...closedUrls, visit.page_url]
+    setClosedUrls(nextClosed)
+    try {
+      localStorage.setItem(closedStorageKey, JSON.stringify(nextClosed))
+    } catch {}
+
+    // If closing the active tab, switch to an adjacent remaining tab
+    if (visit.page_url === currentUrl) {
+      const remaining = visibleVisits.filter((v) => v.page_url !== visit.page_url)
+      if (remaining.length > 0) {
+        const fallback = remaining[Math.min(idx, remaining.length - 1)]
+        onSelectPage(fallback.page_url)
+      }
     }
   }
 
@@ -114,7 +165,7 @@ export default function PageTabBar({
     }
   }
 
-  if (visits.length === 0 && isLoading) {
+  if (visibleVisits.length === 0 && isLoading) {
     return (
       <div className="hidden md:flex h-10 bg-[#0d0d14]/80 border-b border-white/5 items-center justify-center">
         <span className="text-[10px] uppercase font-black tracking-widest text-white/20 animate-pulse">
@@ -127,7 +178,7 @@ export default function PageTabBar({
   return (
     <div className={cn(
       "bg-[#09090d] border-b border-white/[0.04] items-center justify-between select-none relative z-30 transition-all",
-      visits.length <= 1 ? "hidden md:flex h-11 px-4" : "flex h-8 md:h-11 px-2 md:px-4"
+      visibleVisits.length <= 1 ? "hidden md:flex h-11 px-4" : "flex h-8 md:h-11 px-2 md:px-4"
     )}>
       
       {/* History controls */}
@@ -180,15 +231,26 @@ export default function PageTabBar({
           className="flex-1 flex gap-1.5 overflow-x-auto select-none no-scrollbar py-1 px-5"
           style={{ scrollbarWidth: 'none' }}
         >
-          {visits.map((visit, index) => {
+          {visibleVisits.map((visit, index) => {
             const isActive = visit.page_url === currentUrl
+            const canClose = visibleVisits.length > 1
             return (
-              <button
+              <div
                 key={visit.id}
+                role="tab"
+                tabIndex={0}
+                aria-selected={isActive}
                 data-active={isActive}
                 onClick={() => onSelectPage(visit.page_url)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onSelectPage(visit.page_url)
+                  }
+                }}
                 className={cn(
-                  "relative h-7 rounded-lg px-3.5 flex items-center gap-2 border transition-all text-left whitespace-nowrap overflow-hidden group flex-shrink-0 cursor-pointer",
+                  "relative h-7 rounded-lg pl-3.5 flex items-center gap-2 border transition-all text-left whitespace-nowrap overflow-hidden group flex-shrink-0 cursor-pointer",
+                  canClose ? "pr-2" : "pr-3.5",
                   isActive
                     ? "bg-[#161324] border-purple-500/40 text-purple-200"
                     : "bg-white/[0.04] border-white/10 text-white/80 hover:bg-white/[0.08] hover:text-white hover:border-white/20"
@@ -224,7 +286,25 @@ export default function PageTabBar({
                     {visit.visit_count}x
                   </span>
                 )}
-              </button>
+
+                {/* Close Tab Button */}
+                {canClose && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleCloseTab(e, visit, index)}
+                    aria-label={`Close ${getTabLabel(visit)}`}
+                    title="Close tab"
+                    className={cn(
+                      "w-4 h-4 rounded flex items-center justify-center transition-all cursor-pointer ml-0.5",
+                      isActive
+                        ? "text-purple-300/70 hover:text-white hover:bg-purple-500/30"
+                        : "text-white/40 opacity-60 group-hover:opacity-100 hover:text-white hover:bg-white/15"
+                    )}
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                )}
+              </div>
             )
           })}
         </div>
@@ -244,7 +324,7 @@ export default function PageTabBar({
       {/* Stats Summary indicator (Desktop only) */}
       <div className="hidden md:flex items-center gap-2 flex-shrink-0 text-white/80 text-[9px] font-black uppercase tracking-widest bg-white/[0.04] border border-white/10 px-3 py-1.5 rounded-lg">
         <Compass className="w-3.5 h-3.5 text-purple-400" />
-        <span>Visited: {visits.length} pages</span>
+        <span>Visited: {visibleVisits.length} pages</span>
       </div>
 
     </div>
