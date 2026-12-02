@@ -5,6 +5,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useDOMEditStore } from '@/store/domEditStore'
 
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useDragControls } from 'framer-motion'
 import {
   ArrowLeft, Monitor, Pin, Plus, X, Check,
@@ -3521,7 +3522,8 @@ export function AuditSurface({
       )}
 
       {/* ── Movable & Closable Feedback Item Modal / Drawer (Bottom sheet on mobile) ── */}
-      <AnimatePresence>
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
         {isDrawerOpen && isMobileDevice && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -4128,7 +4130,9 @@ export function AuditSurface({
       </form>
       </motion.div>
       )}
-      </AnimatePresence>
+      </AnimatePresence>,
+        document.body
+      )}
 
       <SupportDiagnosticsPanel
         sessionId={sessionId}

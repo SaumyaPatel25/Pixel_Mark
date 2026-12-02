@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, ArrowLeft, Share2, PanelRightClose, PanelRightOpen, AlertCircle, BarChart3, Sparkles, ChevronDown, ExternalLink, MapPin, Eye, Zap, Play, Compass, Minimize2, Maximize2 } from 'lucide-react'
 import { useScreenshotStore } from '@/store/screenshotStore'
@@ -786,7 +787,8 @@ function ProjectPageContent() {
         </AnimatePresence>
 
         {/* Comments Drawer (Bottom sheet on mobile, Movable & Closable floating menu on desktop) */}
-        <AnimatePresence>
+        {typeof document !== 'undefined' && createPortal(
+          <AnimatePresence>
             {view !== 'details' && isCommandCenterOpen && (
                 <motion.div
                     id="command-center-drawer"
@@ -799,7 +801,7 @@ function ProjectPageContent() {
                     exit={{ opacity: 0, y: 20 }}
                     transition={{ type: 'spring', damping: 25, stiffness: 220 }}
                     className={cn(
-                      "bg-pm-surface/95 backdrop-blur-xl shadow-2xl flex flex-col flex-shrink-0 border border-pm-border overflow-hidden select-none z-[9990]",
+                      "bg-pm-surface/95 backdrop-blur-xl shadow-2xl flex flex-col flex-shrink-0 border border-pm-border overflow-hidden select-none z-[9995]",
                       // Mobile: bottom sheet (65dvh max), Desktop: floating panel
                       "fixed inset-x-0 bottom-0 w-full h-[65dvh] max-h-[70dvh] rounded-t-3xl border-t border-pm-border md:inset-auto md:top-16 md:right-4 sm:md:right-6 md:w-[400px] md:h-[calc(100vh-5.5rem)] md:max-h-[820px] md:rounded-3xl"
                     )}
@@ -811,7 +813,9 @@ function ProjectPageContent() {
                     <FeedbackFeed sessionId={sessionId} />
                 </motion.div>
             )}
-        </AnimatePresence>
+          </AnimatePresence>,
+          document.body
+        )}
       </main>
 
       <AnimatePresence>
