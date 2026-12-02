@@ -155,28 +155,29 @@ export function useSessionLiveStats(sessionId: string | null) {
 
 // ─── Circular Progress Donut ────────────────────────────────────────────────
 function DetailedCompletionRing({ percent }: { percent: number }) {
-  const radius = 38
-  const stroke = 6.5
-  const normalizedRadius = radius - stroke * 2
+  const size = 96
+  const center = size / 2
+  const stroke = 7
+  const normalizedRadius = center - stroke
   const circumference = normalizedRadius * 2 * Math.PI
   const strokeDashoffset = circumference - (percent / 100) * circumference
 
   return (
     <div className="relative flex items-center justify-center w-24 h-24 flex-shrink-0 select-none">
-      <svg className="w-full h-full transform -rotate-90">
+      <svg viewBox={`0 0 ${size} ${size}`} className="w-full h-full -rotate-90">
         <circle
           className="text-pm-border-bright/40"
           strokeWidth={stroke}
           stroke="currentColor"
           fill="transparent"
           r={normalizedRadius}
-          cx={radius}
-          cy={radius}
+          cx={center}
+          cy={center}
         />
         <motion.circle
           className="text-emerald-500"
           strokeWidth={stroke}
-          strokeDasharray={circumference + ' ' + circumference}
+          strokeDasharray={`${circumference} ${circumference}`}
           initial={{ strokeDashoffset: circumference }}
           animate={{ strokeDashoffset }}
           transition={{ duration: 0.5, ease: 'easeOut' }}
@@ -184,13 +185,13 @@ function DetailedCompletionRing({ percent }: { percent: number }) {
           stroke="currentColor"
           fill="transparent"
           r={normalizedRadius}
-          cx={radius}
-          cy={radius}
+          cx={center}
+          cy={center}
         />
       </svg>
-      <div className="absolute flex flex-col items-center justify-center text-center">
-        <span className="text-base font-black text-pm-text leading-none tabular-nums">{percent}%</span>
-        <span className="text-[7.5px] text-pm-muted font-mono font-bold uppercase tracking-wider mt-0.5 leading-none">Done</span>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+        <span className="text-lg font-bold text-pm-text leading-none tabular-nums tracking-tight">{percent}%</span>
+        <span className="text-[10px] text-pm-muted font-medium mt-1 leading-none">Done</span>
       </div>
     </div>
   )
@@ -242,23 +243,20 @@ export default function SessionFeedbackSummary({ sessionId, sessionTitle }: Sess
   }
 
   return (
-    <div className="bg-pm-surface border border-pm-border rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-md hover:shadow-lg transition-all space-y-5 sm:space-y-6 select-none flex flex-col justify-between relative overflow-hidden min-h-[340px] sm:min-h-[360px]">
+    <div className="bg-pm-surface border border-pm-border rounded-2xl p-5 sm:p-6 shadow-sm transition-colors space-y-5 select-none flex flex-col justify-between relative overflow-hidden min-h-[340px]">
       <div role="status" aria-live="polite" className="sr-only">
         {`Session analytics loaded. ${stats.total} total feedback pins.`}
       </div>
 
-      {/* Glow highlight */}
-      <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-emerald-400 via-[#253B80] to-indigo-500" />
-
       {/* Header with Title and Page Tabs */}
-      <div className="border-b border-pm-border pb-3.5 sm:pb-4 flex items-center justify-between gap-3 sm:gap-4">
+      <div className="border-b border-pm-border pb-4 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[9px] font-black uppercase tracking-widest text-pm-muted">
-            Live Session Analytics
-          </h3>
-          <p className="text-sm font-black text-pm-text mt-0.5 truncate">
-            {sessionTitle || 'Active Review'}
+          <p className="text-[11px] font-medium text-pm-muted">
+            Live session analytics
           </p>
+          <h3 className="text-sm font-semibold text-pm-text mt-0.5 truncate">
+            {sessionTitle || 'Active Review'}
+          </h3>
         </div>
 
         {/* Tab pagination buttons */}
@@ -266,25 +264,25 @@ export default function SessionFeedbackSummary({ sessionId, sessionTitle }: Sess
           <button
             type="button"
             onClick={() => setActiveTab('metrics')}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'metrics'
-                ? 'bg-pm-surface text-pm-accent shadow-sm'
+                ? 'bg-pm-surface text-pm-text shadow-sm'
                 : 'text-pm-muted hover:text-pm-text'
             }`}
           >
-            <BarChart3 className="w-3 h-3" />
+            <BarChart3 className="w-3.5 h-3.5" strokeWidth={1.5} />
             Metrics
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('timeline')}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'timeline'
-                ? 'bg-pm-surface text-pm-accent shadow-sm'
+                ? 'bg-pm-surface text-pm-text shadow-sm'
                 : 'text-pm-muted hover:text-pm-text'
             }`}
           >
-            <LineChart className="w-3 h-3" />
+            <LineChart className="w-3.5 h-3.5" strokeWidth={1.5} />
             Timeline
           </button>
         </div>
@@ -300,59 +298,59 @@ export default function SessionFeedbackSummary({ sessionId, sessionTitle }: Sess
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 12 }}
               transition={{ duration: 0.2 }}
-              className="space-y-5 sm:space-y-6 flex-1 flex flex-col justify-between"
+              className="space-y-5 flex-1 flex flex-col justify-between"
             >
               {/* Completion Donut & Stats */}
-              <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 bg-pm-surface-2 border border-pm-border rounded-xl sm:rounded-2xl p-4 sm:p-5 shadow-inner">
+              <div className="flex flex-col sm:flex-row items-center gap-5 bg-pm-surface-2 border border-pm-border rounded-2xl p-4 sm:p-5">
                 <DetailedCompletionRing percent={stats.completionPercent} />
                 <div className="space-y-3 min-w-0 w-full sm:w-auto flex-1">
                   <div>
-                    <h4 className="text-[9px] font-black uppercase tracking-wider text-pm-muted">
-                      Resolution Progress
-                    </h4>
-                    <p className="text-sm font-black text-pm-text mt-0.5 whitespace-nowrap">
+                    <p className="text-[11px] font-medium text-pm-muted">
+                      Resolution progress
+                    </p>
+                    <p className="text-sm font-semibold text-pm-text mt-0.5 tabular-nums whitespace-nowrap">
                       {stats.resolved} of {stats.total} resolved
                     </p>
                   </div>
-                  <div className="grid grid-cols-1 gap-1.5">
-                    <div className="flex items-center justify-between text-[10px] font-bold text-pm-text uppercase tracking-wider">
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-sm" />
+                  <div className="grid grid-cols-1 gap-2">
+                    <div className="flex items-center justify-between text-xs text-pm-text">
+                      <span className="flex items-center gap-2 text-pm-muted font-medium">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
                         Resolved
                       </span>
-                      <span className="font-mono text-xs">{stats.resolved}</span>
+                      <span className="font-mono font-semibold tabular-nums">{stats.resolved}</span>
                     </div>
-                    <div className="flex items-center justify-between text-[10px] font-bold text-pm-text uppercase tracking-wider">
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-pm-accent shadow-sm" />
-                        In Progress
+                    <div className="flex items-center justify-between text-xs text-pm-text">
+                      <span className="flex items-center gap-2 text-pm-muted font-medium">
+                        <span className="w-2 h-2 rounded-full bg-pm-accent" />
+                        In progress
                       </span>
-                      <span className="font-mono text-xs">{stats.inProgress}</span>
+                      <span className="font-mono font-semibold tabular-nums">{stats.inProgress}</span>
                     </div>
-                    <div className="flex items-center justify-between text-[10px] font-bold text-pm-text uppercase tracking-wider">
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-amber-500 shadow-sm" />
+                    <div className="flex items-center justify-between text-xs text-pm-text">
+                      <span className="flex items-center gap-2 text-pm-muted font-medium">
+                        <span className="w-2 h-2 rounded-full bg-amber-500" />
                         Open
                       </span>
-                      <span className="font-mono text-xs">{stats.open}</span>
+                      <span className="font-mono font-semibold tabular-nums">{stats.open}</span>
                     </div>
                   </div>
                 </div>
               </div>
 
               {/* Contributors list */}
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between border-b border-pm-border pb-2">
-                  <h4 className="text-[10px] font-black uppercase tracking-wider text-pm-muted flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-pm-accent" />
+                  <h4 className="text-xs font-medium text-pm-muted flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-pm-muted" strokeWidth={1.5} />
                     Contributors
                   </h4>
-                  <span className="text-[9px] font-mono text-pm-muted uppercase font-bold">
+                  <span className="text-[11px] font-medium text-pm-muted">
                     Pins
                   </span>
                 </div>
 
-                <div className="space-y-2.5 max-h-[160px] overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
                   {stats.byParticipant.map((p) => {
                     const initials = p.displayName
                       .split(' ')
@@ -364,30 +362,30 @@ export default function SessionFeedbackSummary({ sessionId, sessionTitle }: Sess
                     return (
                       <div
                         key={p.participantId}
-                        className="flex items-center justify-between bg-pm-surface border border-pm-border rounded-xl sm:rounded-2xl px-3 sm:px-4 py-2.5 shadow-sm hover:border-pm-border-bright hover:shadow-md transition-all duration-200"
+                        className="flex items-center justify-between bg-pm-surface-2/60 border border-pm-border rounded-xl px-3.5 py-2.5 hover:border-pm-border-bright transition-colors"
                       >
-                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
                           <div
-                            className="w-8 h-8 rounded-xl flex items-center justify-center text-[10px] font-black text-white shadow-md flex-shrink-0"
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-semibold text-white flex-shrink-0"
                             style={{ backgroundColor: p.color }}
                           >
                             {initials}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-pm-text truncate max-w-[130px] sm:max-w-none">
+                            <p className="text-xs font-semibold text-pm-text truncate max-w-[140px] sm:max-w-none">
                               {p.displayName}
                             </p>
-                            <p className="text-[8px] font-mono uppercase tracking-wider text-pm-muted -mt-0.5">
-                              {p.role}
+                            <p className="text-[11px] text-pm-muted capitalize">
+                              {p.role.toLowerCase()}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2.5 sm:gap-3 flex-shrink-0">
-                          <span className="text-[9px] font-mono text-pm-muted font-bold uppercase tracking-wider">
-                            {p.resolvedCount} / {p.count}
+                        <div className="flex items-center gap-3 flex-shrink-0">
+                          <span className="text-xs font-mono text-pm-muted tabular-nums">
+                            {p.resolvedCount}/{p.count}
                           </span>
-                          <span className="text-xs font-black text-pm-accent bg-pm-accent-subtle border border-pm-border px-2 py-0.5 rounded-lg min-w-[28px] text-center shadow-sm">
+                          <span className="text-xs font-semibold font-mono text-pm-text bg-pm-surface border border-pm-border px-2 py-0.5 rounded-md min-w-[28px] text-center tabular-nums">
                             {p.count}
                           </span>
                         </div>
