@@ -37,7 +37,9 @@ import {
   TrendingUp,
   Inbox,
   Check,
-  Sparkles
+  Sparkles,
+  Terminal,
+  Copy
 } from 'lucide-react'
 
 // Relative time helper
@@ -83,10 +85,58 @@ export default function DashboardPage() {
   const [newProjectUrl, setNewProjectUrl] = useState('')
   const [isCreatingProject, setIsCreatingProject] = useState(false)
   const [projectError, setProjectError] = useState<{ code: string; message: string } | null>(null)
+  const [projectSourceMode, setProjectSourceMode] = useState<'url' | 'local'>('url')
+  const [localPort, setLocalPort] = useState('3000')
+  const [durationMinutes, setDurationMinutes] = useState(360)
+  const [tunnelGithubRepo, setTunnelGithubRepo] = useState('')
+  const [tunnelInfo, setTunnelInfo] = useState<{
+    tunnel_id: string
+    connect_token: string
+    tunnel_url: string
+    connected: boolean
+  } | null>(null)
+  const [creatingTunnel, setCreatingTunnel] = useState(false)
+  const [copiedTunnelCmd, setCopiedTunnelCmd] = useState(false)
+
+  useEffect(() => {
+    if (!tunnelInfo?.tunnel_id) return
+    const iv = setInterval(async () => {
+      try {
+        const st = await api.tunnels.status(tunnelInfo.tunnel_id)
+        setTunnelInfo((prev) => (prev ? { ...prev, connected: st.connected } : prev))
+      } catch (_) {}
+    }, 2500)
+    return () => clearInterval(iv)
+  }, [tunnelInfo?.tunnel_id])
+
+  const handleGenerateTunnel = async () => {
+    setProjectError(null)
+    setCreatingTunnel(true)
+    try {
+      const res = await api.tunnels.create({
+        duration_minutes: durationMinutes,
+        github_repo: tunnelGithubRepo.trim() || undefined,
+        cloud_mode: tunnelGithubRepo.trim() ? 'bundle' : 'snapshot',
+      })
+      setTunnelInfo({
+        tunnel_id: res.tunnel_id,
+        connect_token: res.connect_token,
+        tunnel_url: res.tunnel_url,
+        connected: false,
+      })
+      setNewProjectUrl(res.tunnel_url)
+    } catch (err: any) {
+      setProjectError({ code: 'TUNNEL_ERROR', message: err.message || 'Failed to generate temporary tunnel.' })
+    } finally {
+      setCreatingTunnel(false)
+    }
+  }
 
   const closeCreateProjectModal = () => {
     setShowCreateProject(false)
     setProjectError(null)
+    setProjectSourceMode('url')
+    setTunnelInfo(null)
   }
 
   // New Session Modal State
@@ -487,7 +537,7 @@ export default function DashboardPage() {
 
             <button
               id="onboarding-new-project-btn"
-              onClick={() => router.push('/projects/new')}
+              onClick={() => setShowCreateProject(true)}
               className="rounded-xl h-11 bg-pm-accent hover:bg-pm-accent-bright text-white font-extrabold text-xs px-6 shadow-sm transition-all flex items-center gap-2 active:scale-95 flex-shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -846,25 +896,143 @@ export default function DashboardPage() {
                     />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-pm-muted text-[10px] font-bold uppercase tracking-widest block font-sans">Target Environment URL</label>
-                    <div className="relative">
-                      <Globe className="w-4 h-4 text-pm-muted absolute left-4 top-1/2 -translate-y-1/2" />
-                      <input
-                        disabled={isCreatingProject}
-                        type="url"
-                        placeholder="https://staging.acme.com"
-                        value={newProjectUrl}
-                        onChange={(e) => setNewProjectUrl(e.target.value)}
-                        className="w-full bg-pm-bg border border-pm-border rounded-xl pl-11 pr-4 py-3 text-xs text-pm-text placeholder:text-pm-muted focus:border-pm-accent outline-none transition-all shadow-inner"
-                      />
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-pm-muted text-[10px] font-bold uppercase tracking-widest block font-sans">
+                        {projectSourceMode === 'url' ? 'Target Environment URL' : 'Localhost Temp Tunnel'}
+                      </label>
+                      <div className="flex items-center p-0.5 rounded-lg bg-pm-bg border border-pm-border">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProjectSourceMode('url')
+                            if (newProjectUrl.startsWith('tunnel://')) setNewProjectUrl('')
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                            projectSourceMode === 'url'
+                              ? 'bg-pm-accent text-white'
+                              : 'text-pm-muted hover:text-pm-text'
+                          }`}
+                        >
+                          Public URL
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setProjectSourceMode('local')}
+                          className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                            projectSourceMode === 'local'
+                              ? 'bg-pm-accent text-white'
+                              : 'text-pm-muted hover:text-pm-text'
+                          }`}
+                        >
+                          Localhost Tunnel
+                        </button>
+                      </div>
                     </div>
-                    {newProjectUrl.trim() && (
-                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-2.5 text-amber-400 text-xs mt-2">
-                        <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-400" />
-                        <p className="text-[11px] text-amber-300/90 leading-relaxed font-medium">
-                          The website address cannot be changed after you create the project. To review a different site, create a new project.
-                        </p>
+
+                    {projectSourceMode === 'url' ? (
+                      <>
+                        <div className="relative">
+                          <Globe className="w-4 h-4 text-pm-muted absolute left-4 top-1/2 -translate-y-1/2" />
+                          <input
+                            disabled={isCreatingProject}
+                            type="url"
+                            placeholder="https://staging.acme.com"
+                            value={newProjectUrl}
+                            onChange={(e) => setNewProjectUrl(e.target.value)}
+                            className="w-full bg-pm-bg border border-pm-border rounded-xl pl-11 pr-4 py-3 text-xs text-pm-text placeholder:text-pm-muted focus:border-pm-accent outline-none transition-all shadow-inner"
+                          />
+                        </div>
+                        {newProjectUrl.trim() && (
+                          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-2.5 text-amber-400 text-xs mt-2">
+                            <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-400" />
+                            <p className="text-[11px] text-amber-300/90 leading-relaxed font-medium">
+                              The website address cannot be changed after you create the project. To review a different site, create a new project.
+                            </p>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="p-3.5 rounded-xl bg-pm-bg border border-pm-border space-y-3">
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="text-[10px] font-bold text-pm-muted uppercase tracking-wider block mb-1">Local Port</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={65535}
+                              value={localPort}
+                              onChange={(e) => setLocalPort(e.target.value)}
+                              className="w-full bg-pm-surface border border-pm-border rounded-lg px-3 py-2 text-xs font-mono text-pm-text focus:border-pm-accent outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-bold text-pm-muted uppercase tracking-wider block mb-1">Expires In</label>
+                            <select
+                              value={durationMinutes}
+                              onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                              className="w-full bg-pm-surface border border-pm-border rounded-lg px-3 py-2 text-xs text-pm-text focus:border-pm-accent outline-none"
+                            >
+                              <option value={15}>15 mins</option>
+                              <option value={60}>1 hour</option>
+                              <option value={360}>6 hours</option>
+                              <option value={1440}>24 hours</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-bold text-pm-muted uppercase tracking-wider block mb-1">GitHub Repo (Optional)</label>
+                          <input
+                            type="text"
+                            placeholder="owner/repository"
+                            value={tunnelGithubRepo}
+                            onChange={(e) => setTunnelGithubRepo(e.target.value)}
+                            className="w-full bg-pm-surface border border-pm-border rounded-lg px-3 py-2 text-xs font-mono text-pm-text placeholder:text-pm-muted focus:border-pm-accent outline-none"
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleGenerateTunnel}
+                          disabled={creatingTunnel}
+                          className="w-full py-2.5 rounded-xl bg-pm-surface hover:bg-pm-surface-2 border border-pm-border text-xs font-bold text-pm-text flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {creatingTunnel ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Terminal className="w-3.5 h-3.5 text-pm-accent" />}
+                          <span>{tunnelInfo ? 'Regenerate Tunnel' : 'Generate Tunnel'}</span>
+                        </button>
+
+                        {tunnelInfo && (
+                          <div className="p-3 rounded-lg bg-pm-surface border border-pm-border space-y-2">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-mono text-pm-muted truncate">{tunnelInfo.tunnel_url}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                tunnelInfo.connected ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'
+                              }`}>
+                                {tunnelInfo.connected ? 'Connected' : 'Waiting for CLI'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 bg-pm-bg border border-pm-border rounded-lg p-2">
+                              <code className="text-[10px] font-mono text-pm-text truncate flex-1">
+                                {`node cli/stage-share/index.mjs --port ${localPort || '3000'} --tunnel ${tunnelInfo.tunnel_id} --token ${tunnelInfo.connect_token}`}
+                              </code>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(
+                                    `node cli/stage-share/index.mjs --port ${localPort || '3000'} --tunnel ${tunnelInfo.tunnel_id} --token ${tunnelInfo.connect_token}`
+                                  )
+                                  setCopiedTunnelCmd(true)
+                                  setTimeout(() => setCopiedTunnelCmd(false), 2000)
+                                }}
+                                className="px-2 py-1 rounded bg-pm-surface-2 hover:bg-pm-accent hover:text-white text-[10px] font-bold text-pm-text flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                              >
+                                <Copy className="w-3 h-3" />
+                                {copiedTunnelCmd ? 'Copied' : 'Copy'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
