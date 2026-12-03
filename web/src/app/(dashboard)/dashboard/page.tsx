@@ -936,9 +936,9 @@ export default function DashboardPage() {
                             ?
                           </span>
                           <div className="pointer-events-none opacity-0 group-hover/tunnel-help:opacity-100 group-focus-within/tunnel-help:opacity-100 transition-opacity duration-150 absolute right-0 bottom-full mb-2 w-64 p-3 rounded-xl bg-pm-surface border border-pm-border shadow-xl z-50 text-[11px] text-pm-text leading-relaxed">
-                            <p className="font-bold mb-1">Localhost Temp Tunnel</p>
+                            <p className="font-bold mb-1">Share your local site with clients</p>
                             <p className="text-pm-muted">
-                              Share your local dev server (<code className="font-mono text-pm-text">localhost</code>) via an encrypted WebSocket relay without deploying. Links auto-expire on your schedule, with an offline snapshot fallback.
+                              Let clients review your <code className="font-mono text-pm-text">localhost</code> site live without deploying it first. Pick how long the link stays active, and if your PC goes offline, they still see a saved preview.
                             </p>
                           </div>
                         </div>
