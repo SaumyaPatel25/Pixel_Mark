@@ -927,6 +927,21 @@ export default function DashboardPage() {
                         >
                           Localhost Tunnel
                         </button>
+                        <div className="relative group/tunnel-help flex items-center pl-1 pr-1.5">
+                          <span
+                            tabIndex={0}
+                            aria-label="What is Localhost Tunnel?"
+                            className="w-4 h-4 rounded-full bg-pm-surface border border-pm-border text-pm-muted hover:text-pm-text hover:border-pm-accent flex items-center justify-center text-[10px] font-bold cursor-help transition-colors"
+                          >
+                            ?
+                          </span>
+                          <div className="pointer-events-none opacity-0 group-hover/tunnel-help:opacity-100 group-focus-within/tunnel-help:opacity-100 transition-opacity duration-150 absolute right-0 bottom-full mb-2 w-64 p-3 rounded-xl bg-pm-surface border border-pm-border shadow-xl z-50 text-[11px] text-pm-text leading-relaxed">
+                            <p className="font-bold mb-1">Localhost Temp Tunnel</p>
+                            <p className="text-pm-muted">
+                              Share your local dev server (<code className="font-mono text-pm-text">localhost</code>) via an encrypted WebSocket relay without deploying. Links auto-expire on your schedule, with an offline snapshot fallback.
+                            </p>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
