@@ -487,7 +487,7 @@ export default function DashboardPage() {
 
             <button
               id="onboarding-new-project-btn"
-              onClick={() => setShowCreateProject(true)}
+              onClick={() => router.push('/projects/new')}
               className="rounded-xl h-11 bg-pm-accent hover:bg-pm-accent-bright text-white font-extrabold text-xs px-6 shadow-sm transition-all flex items-center gap-2 active:scale-95 flex-shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />

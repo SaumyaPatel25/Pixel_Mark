@@ -53,3 +53,5 @@ testsprite_tests/tmp/config.json
 
 .agents/mcp_config.json
 .cursor/mcp.json
+
+unnecessary/
