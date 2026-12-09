@@ -70,14 +70,14 @@ export default function MarketingNav() {
           }`}
         >
           {/* Left Brand Lockup (Logo + Tagline) */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <Link href="/" className="flex items-center gap-2 group cursor-pointer">
               <Image 
                 src="/logo.png" 
                 alt="STAGE Logo" 
                 width={140}
                 height={50}
-                className="h-8 sm:h-9 w-auto object-contain dark-theme-logo group-hover:opacity-90 transition-opacity" 
+                className="h-7 sm:h-9 w-auto object-contain dark-theme-logo group-hover:opacity-90 transition-opacity" 
                 priority
               />
             </Link>
@@ -122,31 +122,31 @@ export default function MarketingNav() {
           </nav>
 
           {/* Right Actions: ThemeToggle + Sign In + Button-in-Button CTA */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <ThemeToggle />
 
             {isUserLoggedIn ? (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   href="/dashboard"
-                  className="group inline-flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-[#16141A] hover:bg-black dark:bg-white dark:hover:bg-slate-100 text-white dark:text-[#16141A] text-xs font-mono font-semibold transition-all shadow-xs active:scale-[0.98]"
+                  className="group inline-flex items-center gap-1.5 sm:gap-2 pl-3 sm:pl-4 pr-1 sm:pr-1.5 py-1 sm:py-1.5 rounded-full bg-[#16141A] hover:bg-black dark:bg-white dark:hover:bg-slate-100 text-white dark:text-[#16141A] text-[11px] sm:text-xs font-mono font-semibold transition-all shadow-xs active:scale-[0.98] whitespace-nowrap"
                 >
                   <span>Dashboard</span>
-                  <span className="w-6 h-6 rounded-full bg-white/20 dark:bg-black/10 flex items-center justify-center transition-transform group-hover:translate-x-0.5">
+                  <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white/20 dark:bg-black/10 flex items-center justify-center transition-transform group-hover:translate-x-0.5">
                     <ArrowRight className="w-3 h-3" />
                   </span>
                 </Link>
 
                 <button
                   onClick={() => logout()}
-                  className="p-2 text-pm-muted hover:text-rose-500 rounded-full hover:bg-rose-500/10 transition-colors cursor-pointer"
+                  className="hidden sm:inline-flex p-2 text-pm-muted hover:text-rose-500 rounded-full hover:bg-rose-500/10 transition-colors cursor-pointer"
                   title="Sign out"
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   href="/login"
                   className="hidden sm:inline-block px-3 py-1.5 rounded-full text-xs font-sans font-medium text-pm-muted hover:text-[#16141A] dark:hover:text-white transition-colors"
@@ -156,10 +156,11 @@ export default function MarketingNav() {
 
                 <Link
                   href="/register"
-                  className="group inline-flex items-center gap-2 pl-3.5 sm:pl-4 pr-1.5 py-1.5 rounded-full bg-[#16141A] hover:bg-black dark:bg-white dark:hover:bg-slate-100 text-white dark:text-[#16141A] text-xs font-mono font-semibold tracking-wider transition-all shadow-xs active:scale-[0.98] whitespace-nowrap"
+                  className="group inline-flex items-center gap-1.5 sm:gap-2 pl-3 sm:pl-4 pr-1 sm:pr-1.5 py-1 sm:py-1.5 rounded-full bg-[#16141A] hover:bg-black dark:bg-white dark:hover:bg-slate-100 text-white dark:text-[#16141A] text-[11px] sm:text-xs font-mono font-semibold tracking-wider transition-all shadow-xs active:scale-[0.98] whitespace-nowrap"
                 >
-                  <span>Create review link</span>
-                  <span className="w-6 h-6 rounded-full bg-white/20 dark:bg-black/10 flex items-center justify-center transition-transform group-hover:translate-x-0.5">
+                  <span className="sm:hidden">Start</span>
+                  <span className="hidden sm:inline">Create review link</span>
+                  <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-white/20 dark:bg-black/10 flex items-center justify-center transition-transform group-hover:translate-x-0.5">
                     <ArrowRight className="w-3 h-3" />
                   </span>
                 </Link>
@@ -171,6 +172,7 @@ export default function MarketingNav() {
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="lg:hidden p-2 rounded-full hover:bg-slate-100 dark:hover:bg-white/10 transition-colors text-[#16141A] dark:text-white cursor-pointer"
               aria-label="Toggle Navigation Menu"
+              aria-expanded={mobileMenuOpen}
             >
               <div className="w-5 h-4 flex flex-col justify-between items-center relative">
                 <span
@@ -202,7 +204,7 @@ export default function MarketingNav() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-x-4 top-20 z-50 p-2 rounded-[2rem] bg-slate-900/[0.05] dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/10 shadow-2xl backdrop-blur-2xl"
+            className="fixed inset-x-4 top-20 z-50 p-2 rounded-[2rem] bg-slate-900/[0.05] dark:bg-white/[0.08] border border-slate-200/80 dark:border-white/10 shadow-2xl backdrop-blur-2xl max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain"
           >
             <div className="p-6 rounded-[1.625rem] bg-white dark:bg-[#16141A] space-y-5">
               
