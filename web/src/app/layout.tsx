@@ -89,7 +89,7 @@ import { ToastContainer } from "@/components/ui/ToastContainer";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 import { PostHogProvider } from "@/components/providers/PostHogProvider";
 import { QueueIndicator } from "@/components/ui/QueueIndicator";
-import MonkfeedWidget from "@/components/MonkfeedWidget";
+import MonkfeedBoot from "@/components/MonkfeedBoot";
 import { JsonLd } from "@/components/seo/JsonLd";
 
 export default function RootLayout({
@@ -197,7 +197,7 @@ export default function RootLayout({
             <main className="relative z-10 flex-1 flex flex-col">
               {children}
             </main>
-            <MonkfeedWidget />
+            <MonkfeedBoot />
           </PostHogProvider>
         </Suspense>
       </body>
