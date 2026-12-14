@@ -90,6 +90,7 @@ import GoogleAnalytics from "@/components/GoogleAnalytics";
 import { PostHogProvider } from "@/components/providers/PostHogProvider";
 import { QueueIndicator } from "@/components/ui/QueueIndicator";
 import MonkfeedBoot from "@/components/MonkfeedBoot";
+import { PageVisitTracker } from "@/components/PageVisitTracker";
 import { JsonLd } from "@/components/seo/JsonLd";
 
 export default function RootLayout({
@@ -198,6 +199,7 @@ export default function RootLayout({
               {children}
             </main>
             <MonkfeedBoot />
+            <PageVisitTracker />
           </PostHogProvider>
         </Suspense>
       </body>

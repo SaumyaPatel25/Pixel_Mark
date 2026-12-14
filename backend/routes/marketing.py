@@ -17,11 +17,11 @@ import logging
 
 try:
     from dependencies import get_db
-    from models.marketing import LandingCtaClick, LandingQuery
+    from models.marketing import LandingCtaClick, LandingQuery, SitePageVisit
     from services.email import send_email_wrapper
 except ImportError:
     from backend.dependencies import get_db
-    from backend.models.marketing import LandingCtaClick, LandingQuery
+    from backend.models.marketing import LandingCtaClick, LandingQuery, SitePageVisit
     from backend.services.email import send_email_wrapper
 
 logger = logging.getLogger("stage.marketing")
@@ -411,3 +411,32 @@ async def submit_feedback(
         "message": "Thank you! Your feedback has been sent directly to the creator."
     }
 
+
+
+class PageVisitRequest(BaseModel):
+    path: str = Field(..., min_length=1, max_length=512)
+    visitor_id: str = Field(..., min_length=4, max_length=128)
+    user_id: Optional[str] = Field(None, max_length=128)
+    referrer: Optional[str] = Field(None, max_length=512)
+
+
+@router.post("/marketing/page-visit", status_code=status.HTTP_201_CREATED)
+@router.post("/api/marketing/page-visit", status_code=status.HTTP_201_CREATED)
+async def track_page_visit(
+    payload: PageVisitRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Records a non-blocking page visit for per-page visitor analytics in the Admin Panel."""
+    clean_path = (payload.path.split("?")[0].split("#")[0] or "/").strip()[:512]
+    visit = SitePageVisit(
+        path=clean_path,
+        visitor_id=payload.visitor_id.strip()[:128],
+        user_id=payload.user_id.strip()[:128] if payload.user_id else None,
+        referrer=payload.referrer.strip()[:512] if payload.referrer else None,
+        ip_address=_get_client_ip(request)[:64],
+        user_agent=(request.headers.get("user-agent") or "")[:256],
+    )
+    db.add(visit)
+    await db.commit()
+    return {"ok": True}

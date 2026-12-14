@@ -10,12 +10,13 @@ from models import (
     User, Organization, OrgMember, SubscriptionModel,
     EntitlementAuditLogModel, RedemptionCodeModel, RedemptionCodeUseModel, Project, Session
 )
+from models.marketing import SitePageVisit
 from markers.models import Marker
 from config import settings
 from services.identity_resolver import _get_founder_emails, is_entrext_domain
 from services.plan_capabilities import invalidate_org_plan_cache, resolve_org_entitlements
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -557,4 +558,106 @@ async def promote_account_tier(
         "success": True,
         "new_tier": req.new_tier,
         "message": f"Successfully updated subscription to {req.new_tier}"
+    }
+
+
+@router.get("/visitors")
+async def get_admin_visitors(
+    days: int = 30,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(require_admin_owner),
+):
+    """Returns per-page visitor counts, unique visitors, and daily trends for the Admin Panel."""
+    days = max(1, min(days, 365))
+    now = datetime.now(timezone.utc)
+    since = now - timedelta(days=days)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    # All-time totals
+    all_time_res = await db.execute(
+        select(
+            func.count(SitePageVisit.id),
+            func.count(func.distinct(SitePageVisit.visitor_id)),
+        )
+    )
+    all_time_visits, all_time_unique = all_time_res.one()
+
+    # Period totals
+    period_res = await db.execute(
+        select(
+            func.count(SitePageVisit.id),
+            func.count(func.distinct(SitePageVisit.visitor_id)),
+        ).where(SitePageVisit.created_at >= since)
+    )
+    total_visits, unique_visitors = period_res.one()
+
+    # Today totals
+    today_res = await db.execute(
+        select(
+            func.count(SitePageVisit.id),
+            func.count(func.distinct(SitePageVisit.visitor_id)),
+        ).where(SitePageVisit.created_at >= today_start)
+    )
+    today_visits, today_unique = today_res.one()
+
+    # Per-page breakdown
+    pages_res = await db.execute(
+        select(
+            SitePageVisit.path,
+            func.count(SitePageVisit.id).label("visits"),
+            func.count(func.distinct(SitePageVisit.visitor_id)).label("unique_visitors"),
+            func.max(SitePageVisit.created_at).label("last_visit_at"),
+        )
+        .where(SitePageVisit.created_at >= since)
+        .group_by(SitePageVisit.path)
+        .order_by(desc("visits"))
+        .limit(200)
+    )
+    pages = [
+        {
+            "path": row.path,
+            "visits": int(row.visits or 0),
+            "unique_visitors": int(row.unique_visitors or 0),
+            "last_visit_at": row.last_visit_at.isoformat() if row.last_visit_at else None,
+        }
+        for row in pages_res.all()
+    ]
+
+    # Daily trend (last 14 days)
+    trend_since = now - timedelta(days=13)
+    trend_since = trend_since.replace(hour=0, minute=0, second=0, microsecond=0)
+    day_col = func.date(SitePageVisit.created_at).label("day")
+    daily_res = await db.execute(
+        select(
+            day_col,
+            func.count(SitePageVisit.id).label("visits"),
+            func.count(func.distinct(SitePageVisit.visitor_id)).label("unique_visitors"),
+        )
+        .where(SitePageVisit.created_at >= trend_since)
+        .group_by(day_col)
+        .order_by(day_col)
+    )
+    daily_map = {
+        str(row.day): {
+            "date": str(row.day),
+            "visits": int(row.visits or 0),
+            "unique_visitors": int(row.unique_visitors or 0),
+        }
+        for row in daily_res.all()
+    }
+    daily = []
+    for i in range(14):
+        d_str = (trend_since + timedelta(days=i)).strftime("%Y-%m-%d")
+        daily.append(daily_map.get(d_str, {"date": d_str, "visits": 0, "unique_visitors": 0}))
+
+    return {
+        "days": days,
+        "total_visits": int(total_visits or 0),
+        "unique_visitors": int(unique_visitors or 0),
+        "today_visits": int(today_visits or 0),
+        "today_unique_visitors": int(today_unique or 0),
+        "all_time_visits": int(all_time_visits or 0),
+        "all_time_unique_visitors": int(all_time_unique or 0),
+        "pages": pages,
+        "daily": daily,
     }

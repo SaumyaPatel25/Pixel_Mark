@@ -45,3 +45,16 @@ class LandingQuery(Base):
     message = Column(Text, nullable=False)
     status = Column(String(32), nullable=False, default="pending", index=True)  # 'pending' | 'processed' | 'contacted'
     created_at = Column(DateTime(timezone=True), server_default=func.now(), default=datetime.utcnow, index=True)
+
+
+class SitePageVisit(Base):
+    __tablename__ = "site_page_visits"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    path = Column(String(512), nullable=False, index=True)
+    visitor_id = Column(String(128), nullable=False, index=True)
+    user_id = Column(String(128), nullable=True, index=True)
+    referrer = Column(String(512), nullable=True)
+    ip_address = Column(String(64), nullable=True)
+    user_agent = Column(String(256), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), default=datetime.utcnow, index=True)

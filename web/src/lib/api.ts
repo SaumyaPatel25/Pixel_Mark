@@ -625,6 +625,9 @@ export const api = {
     },
     async getRedemptions() {
       return apiQueue.enqueueRead('Loading redemption code metrics...', () => request('/admin/redemptions'))
+    },
+    async getVisitors(days = 30) {
+      return apiQueue.enqueueRead('Loading page visitor analytics...', () => request(`/admin/visitors?days=${days}`))
     }
   },
 

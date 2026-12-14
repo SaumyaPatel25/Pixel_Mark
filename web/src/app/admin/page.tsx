@@ -63,8 +63,11 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [activeTab, setActiveTab] = useState<'activity' | 'users' | 'audit' | 'redemptions'>('activity')
+  const [activeTab, setActiveTab] = useState<'activity' | 'users' | 'audit' | 'redemptions' | 'visitors'>('activity')
   const [activityFilter, setActivityFilter] = useState<'all' | 'returning' | 'active_recent' | 'has_projects' | 'never_returned'>('all')
+  const [visitorData, setVisitorData] = useState<any>(null)
+  const [visitorDays, setVisitorDays] = useState<number>(30)
+  const [visitorSearch, setVisitorSearch] = useState('')
 
   // Modals state
   const [showOverrideModal, setShowOverrideModal] = useState(false)
@@ -85,16 +88,18 @@ export default function AdminPage() {
     setLoading(true)
     setError(null)
     try {
-      const [userData, auditData, redData] = await Promise.all([
+      const [userData, auditData, redData, visitorsRes] = await Promise.all([
         api.admin.getUsers().catch((err: any) => { throw err }),
         api.admin.getAuditLogs().catch(() => ({ logs: [] })),
-        api.admin.getRedemptions().catch(() => ({ codes: [] }))
+        api.admin.getRedemptions().catch(() => ({ codes: [] })),
+        api.admin.getVisitors(visitorDays).catch(() => null)
       ])
 
       setUsers(userData.users || [])
       setMetrics(userData.metrics || null)
       setAuditLogs(auditData.logs || [])
       setRedemptionCodes(redData.codes || [])
+      setVisitorData(visitorsRes)
     } catch (err: any) {
       console.error('[STAGE Admin] Error loading admin data:', err)
       setError(err.message || 'Access denied or server error while loading admin data.')
@@ -366,6 +371,18 @@ export default function AdminPage() {
             >
               <Ticket className="w-4 h-4" />
               <span>Redemption Codes ({redemptionCodes.length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('visitors')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                activeTab === 'visitors'
+                  ? 'bg-[#2B4CFF] text-white shadow-md shadow-[#2B4CFF]/20'
+                  : 'bg-pm-surface border border-pm-border text-pm-muted hover:text-pm-text'
+              }`}
+            >
+              <Eye className="w-4 h-4" />
+              <span>Page Visitors ({visitorData?.unique_visitors ?? 0})</span>
             </button>
           </div>
 
@@ -741,6 +758,129 @@ export default function AdminPage() {
           </section>
         )}
 
+        {/* TAB 5: PAGE VISITORS */}
+        {activeTab === 'visitors' && (
+          <section className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-pm-muted">Total Page Views ({visitorDays}d)</div>
+                <div className="text-2xl font-extrabold mt-1 tabular-nums">{visitorData?.total_visits ?? 0}</div>
+                <div className="text-[11px] text-pm-muted mt-1">All-time: {visitorData?.all_time_visits ?? 0}</div>
+              </div>
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-pm-muted">Unique Visitors ({visitorDays}d)</div>
+                <div className="text-2xl font-extrabold mt-1 tabular-nums text-[#2B4CFF]">{visitorData?.unique_visitors ?? 0}</div>
+                <div className="text-[11px] text-pm-muted mt-1">All-time: {visitorData?.all_time_unique_visitors ?? 0}</div>
+              </div>
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-pm-muted">Today&apos;s Views</div>
+                <div className="text-2xl font-extrabold mt-1 tabular-nums text-emerald-500">{visitorData?.today_visits ?? 0}</div>
+                <div className="text-[11px] text-pm-muted mt-1">{visitorData?.today_unique_visitors ?? 0} unique today</div>
+              </div>
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-pm-muted">Tracked Pages</div>
+                <div className="text-2xl font-extrabold mt-1 tabular-nums">{visitorData?.pages?.length ?? 0}</div>
+                <div className="text-[11px] text-pm-muted mt-1">Routes with traffic</div>
+              </div>
+            </div>
+
+            {visitorData?.daily && visitorData.daily.length > 0 && (
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-pm-muted">Last 14 Days Traffic</h3>
+                  <div className="flex items-center gap-1.5">
+                    {[7, 30, 90].map((d) => (
+                      <button
+                        key={d}
+                        onClick={async () => {
+                          setVisitorDays(d)
+                          const res = await api.admin.getVisitors(d).catch(() => null)
+                          if (res) setVisitorData(res)
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer ${
+                          visitorDays === d
+                            ? 'bg-[#2B4CFF] text-white'
+                            : 'bg-pm-surface-2 text-pm-muted hover:text-pm-text'
+                        }`}
+                      >
+                        {d}d
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-end gap-1.5 h-24">
+                  {(() => {
+                    const maxVisits = Math.max(1, ...visitorData.daily.map((x: any) => x.visits || 0))
+                    return visitorData.daily.map((d: any) => (
+                      <div key={d.date} className="flex-1 flex flex-col items-center gap-1 group" title={`${d.date}: ${d.visits} views (${d.unique_visitors} unique)`}>
+                        <div className="w-full bg-pm-surface-2 rounded-t-md h-20 flex items-end overflow-hidden">
+                          <div
+                            className="w-full bg-[#2B4CFF]/80 group-hover:bg-[#2B4CFF] transition-all rounded-t-md"
+                            style={{ height: `${Math.max(4, Math.round(((d.visits || 0) / maxVisits) * 100))}%` }}
+                          />
+                        </div>
+                        <span className="text-[9px] font-mono text-pm-muted hidden sm:block">{d.date.slice(5)}</span>
+                      </div>
+                    ))
+                  })()}
+                </div>
+              </div>
+            )}
+
+            <div className="bg-pm-surface border border-pm-border rounded-3xl overflow-hidden shadow-lg">
+              <div className="p-4 border-b border-pm-border flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-pm-muted">Visitors by Page</h3>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-pm-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={visitorSearch}
+                    onChange={(e) => setVisitorSearch(e.target.value)}
+                    placeholder="Filter page path..."
+                    className="pl-8 pr-3 py-1.5 rounded-xl bg-pm-surface-2 border border-pm-border text-xs text-pm-text focus:outline-none focus:border-[#2B4CFF]"
+                  />
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-pm-border text-[11px] font-mono uppercase tracking-wider text-pm-muted bg-pm-surface-2/50">
+                      <th className="py-3 px-4">Page Path</th>
+                      <th className="py-3 px-4 text-right">Total Views</th>
+                      <th className="py-3 px-4 text-right">Unique Visitors</th>
+                      <th className="py-3 px-4 text-right">Last Visited</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-pm-border/50">
+                    {(() => {
+                      const rows = (visitorData?.pages || []).filter((p: any) =>
+                        !visitorSearch.trim() || p.path.toLowerCase().includes(visitorSearch.trim().toLowerCase())
+                      )
+                      if (rows.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={4} className="py-10 text-center text-pm-muted font-mono">
+                              No page visits recorded yet for this period.
+                            </td>
+                          </tr>
+                        )
+                      }
+                      return rows.map((p: any) => (
+                        <tr key={p.path} className="hover:bg-pm-surface-2/40 transition-colors">
+                          <td className="py-3 px-4 font-mono font-semibold text-pm-text">{p.path}</td>
+                          <td className="py-3 px-4 text-right font-mono tabular-nums">{p.visits}</td>
+                          <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-[#2B4CFF]">{p.unique_visitors}</td>
+                          <td className="py-3 px-4 text-right text-pm-muted">{formatRelativeTime(p.last_visit_at)}</td>
+                        </tr>
+                      ))
+                    })()}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* TAB 3: REDEMPTION CODES */}
         {activeTab === 'redemptions' && (
           <section className="bg-pm-surface border border-pm-border rounded-3xl p-6 shadow-sm space-y-4 font-sans">
@@ -787,6 +927,129 @@ export default function AdminPage() {
                   )}
                 </tbody>
               </table>
+            </div>
+          </section>
+        )}
+
+        {/* TAB 5: PAGE VISITORS */}
+        {activeTab === 'visitors' && (
+          <section className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-pm-muted">Total Page Views ({visitorDays}d)</div>
+                <div className="text-2xl font-extrabold mt-1 tabular-nums">{visitorData?.total_visits ?? 0}</div>
+                <div className="text-[11px] text-pm-muted mt-1">All-time: {visitorData?.all_time_visits ?? 0}</div>
+              </div>
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-pm-muted">Unique Visitors ({visitorDays}d)</div>
+                <div className="text-2xl font-extrabold mt-1 tabular-nums text-[#2B4CFF]">{visitorData?.unique_visitors ?? 0}</div>
+                <div className="text-[11px] text-pm-muted mt-1">All-time: {visitorData?.all_time_unique_visitors ?? 0}</div>
+              </div>
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-pm-muted">Today&apos;s Views</div>
+                <div className="text-2xl font-extrabold mt-1 tabular-nums text-emerald-500">{visitorData?.today_visits ?? 0}</div>
+                <div className="text-[11px] text-pm-muted mt-1">{visitorData?.today_unique_visitors ?? 0} unique today</div>
+              </div>
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-4">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-pm-muted">Tracked Pages</div>
+                <div className="text-2xl font-extrabold mt-1 tabular-nums">{visitorData?.pages?.length ?? 0}</div>
+                <div className="text-[11px] text-pm-muted mt-1">Routes with traffic</div>
+              </div>
+            </div>
+
+            {visitorData?.daily && visitorData.daily.length > 0 && (
+              <div className="bg-pm-surface border border-pm-border rounded-2xl p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-pm-muted">Last 14 Days Traffic</h3>
+                  <div className="flex items-center gap-1.5">
+                    {[7, 30, 90].map((d) => (
+                      <button
+                        key={d}
+                        onClick={async () => {
+                          setVisitorDays(d)
+                          const res = await api.admin.getVisitors(d).catch(() => null)
+                          if (res) setVisitorData(res)
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer ${
+                          visitorDays === d
+                            ? 'bg-[#2B4CFF] text-white'
+                            : 'bg-pm-surface-2 text-pm-muted hover:text-pm-text'
+                        }`}
+                      >
+                        {d}d
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-end gap-1.5 h-24">
+                  {(() => {
+                    const maxVisits = Math.max(1, ...visitorData.daily.map((x: any) => x.visits || 0))
+                    return visitorData.daily.map((d: any) => (
+                      <div key={d.date} className="flex-1 flex flex-col items-center gap-1 group" title={`${d.date}: ${d.visits} views (${d.unique_visitors} unique)`}>
+                        <div className="w-full bg-pm-surface-2 rounded-t-md h-20 flex items-end overflow-hidden">
+                          <div
+                            className="w-full bg-[#2B4CFF]/80 group-hover:bg-[#2B4CFF] transition-all rounded-t-md"
+                            style={{ height: `${Math.max(4, Math.round(((d.visits || 0) / maxVisits) * 100))}%` }}
+                          />
+                        </div>
+                        <span className="text-[9px] font-mono text-pm-muted hidden sm:block">{d.date.slice(5)}</span>
+                      </div>
+                    ))
+                  })()}
+                </div>
+              </div>
+            )}
+
+            <div className="bg-pm-surface border border-pm-border rounded-3xl overflow-hidden shadow-lg">
+              <div className="p-4 border-b border-pm-border flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-pm-muted">Visitors by Page</h3>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-pm-muted absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={visitorSearch}
+                    onChange={(e) => setVisitorSearch(e.target.value)}
+                    placeholder="Filter page path..."
+                    className="pl-8 pr-3 py-1.5 rounded-xl bg-pm-surface-2 border border-pm-border text-xs text-pm-text focus:outline-none focus:border-[#2B4CFF]"
+                  />
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-pm-border text-[11px] font-mono uppercase tracking-wider text-pm-muted bg-pm-surface-2/50">
+                      <th className="py-3 px-4">Page Path</th>
+                      <th className="py-3 px-4 text-right">Total Views</th>
+                      <th className="py-3 px-4 text-right">Unique Visitors</th>
+                      <th className="py-3 px-4 text-right">Last Visited</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-pm-border/50">
+                    {(() => {
+                      const rows = (visitorData?.pages || []).filter((p: any) =>
+                        !visitorSearch.trim() || p.path.toLowerCase().includes(visitorSearch.trim().toLowerCase())
+                      )
+                      if (rows.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={4} className="py-10 text-center text-pm-muted font-mono">
+                              No page visits recorded yet for this period.
+                            </td>
+                          </tr>
+                        )
+                      }
+                      return rows.map((p: any) => (
+                        <tr key={p.path} className="hover:bg-pm-surface-2/40 transition-colors">
+                          <td className="py-3 px-4 font-mono font-semibold text-pm-text">{p.path}</td>
+                          <td className="py-3 px-4 text-right font-mono tabular-nums">{p.visits}</td>
+                          <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-[#2B4CFF]">{p.unique_visitors}</td>
+                          <td className="py-3 px-4 text-right text-pm-muted">{formatRelativeTime(p.last_visit_at)}</td>
+                        </tr>
+                      ))
+                    })()}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </section>
         )}
